@@ -19,6 +19,7 @@ set(peejay_doc_examples
   howto_rules_custom
   howto_rules_enum
   howto_rules_fixed
+  howto_rules_lenient
   howto_rules_optional
   howto_walk_dom
   index1

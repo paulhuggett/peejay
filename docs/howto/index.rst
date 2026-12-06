@@ -17,6 +17,7 @@ Each guide solves one specific problem. They assume you have worked through the
    validate-utf8
    parse-unknown-encoding
    read-optional-properties
+   ignore-unknown-properties
    read-arrays
    read-enumerations
    read-without-allocating

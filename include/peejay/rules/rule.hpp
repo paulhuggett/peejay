@@ -385,9 +385,9 @@ public:
 
 protected:
   /// Rules are created by subclasses.
-  rule() noexcept = default;
+  constexpr rule() noexcept = default;
   /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  ~rule() noexcept = default;
+  constexpr ~rule() noexcept = default;
 
   /// Creates an instance of type T and pushes it onto the parse stack. The new instance's constructor is passed
   /// \p args.

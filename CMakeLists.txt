@@ -208,6 +208,7 @@ set(peejay_rules
   "${include_dir}/peejay/rules/errors.hpp"
   "${include_dir}/peejay/rules/non_terminal_rule.hpp"
   "${include_dir}/peejay/rules/rule.hpp"
+  "${include_dir}/peejay/rules/skip_rule.hpp"
   "${include_dir}/peejay/rules/terminals.hpp"
 )
 set(peejay_public

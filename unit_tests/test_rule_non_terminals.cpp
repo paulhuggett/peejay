@@ -49,6 +49,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Google test
@@ -403,6 +404,59 @@ public:
   explicit label_rule(label* const l) { this->set_properties({{u8"code"sv, {&l->code}}, {u8"id"sv, {&l->id}}}, {}); }
 };
 
+// A point which also accepts other integer-valued keys by overriding unknown_key(). Each of those keys is recorded and
+// its value is stored in `other`. The key "z" is passed to object_rule's own unknown_key() and so is rejected.
+struct extended_point {
+  point pt;
+  std::vector<std::u8string> keys;
+  policies::integer_type other = 0;
+};
+class extended_point_rule final : public peejay::rules::object_rule<policies, 2> {
+  using inherited = peejay::rules::object_rule<policies, 2>;
+
+public:
+  using value_type = extended_point;
+  explicit extended_point_rule(extended_point* const ep) : ep_{ep} {
+    this->set_properties({{u8"x"sv, {&ep->pt.x}}, {u8"y"sv, {&ep->pt.y}}}, {});
+  }
+
+private:
+  std::error_code unknown_key(test_context_base* const context, std::u8string_view const k) override {
+    if (k == u8"z"sv) {
+      return inherited::unknown_key(context, k);
+    }
+    ep_->keys.emplace_back(k);
+    return this->push_terminal(this, context, &ep_->other);
+  }
+
+  extended_point* ep_;
+};
+
+// A point which ignores any other keys. It uses lenient_object_rule's initializer-list constructor (inherited from
+// object_rule). Elements gives the capacity so that both full and partially used property tables can be tested.
+template <std::size_t Elements>
+class lenient_point_rule final : public peejay::rules::lenient_object_rule<policies, Elements> {
+public:
+  using value_type = point;
+  explicit lenient_point_rule(point* const pt)
+      : peejay::rules::lenient_object_rule<policies, Elements>{{u8"x"sv, {&pt->x}}, {u8"y"sv, {&pt->y}}} {}
+};
+
+// A point which requires x, accepts y, and ignores any other keys.
+class lenient_optional_point_rule final : public peejay::rules::lenient_object_rule<policies, 1, 1> {
+public:
+  using value_type = point;
+  explicit lenient_optional_point_rule(point* const pt)
+      : lenient_object_rule{{{u8"x"sv, {&pt->x}}}, {{u8"y"sv, {&pt->y}}}} {}
+};
+
+// An object with no properties which accepts and ignores any keys.
+class lenient_empty_rule final : public peejay::rules::lenient_object_rule<policies, 0> {
+public:
+  using value_type = int;
+  explicit lenient_empty_rule(int*) noexcept {}
+};
+
 //-MARK: object_rule
 
 // NOLINTNEXTLINE
@@ -466,6 +520,46 @@ TEST(ObjectRule, UnrecognizedProperty) {
 TEST(ObjectRule, EmptyKeyDoesNotMatchUnusedEntry) {
   point pt;
   EXPECT_EQ(parse<point_rule<4>>(u8R"({"":3})"sv, &pt), make_error_code(error::unrecognized_property));
+}
+
+// NOLINTNEXTLINE
+TEST(ObjectRuleUnknownKey, Accepted) {
+  extended_point ep;
+  EXPECT_FALSE(parse<extended_point_rule>(u8R"({"x":1,"w":3,"y":2})"sv, &ep));
+  EXPECT_EQ(ep.pt.x, 1);
+  EXPECT_EQ(ep.pt.y, 2);
+  EXPECT_EQ(ep.keys, std::vector<std::u8string>{u8"w"});
+  EXPECT_EQ(ep.other, 3);
+}
+
+// NOLINTNEXTLINE
+TEST(ObjectRuleUnknownKey, SeveralAccepted) {
+  extended_point ep;
+  EXPECT_FALSE(parse<extended_point_rule>(u8R"({"a":3,"x":1,"b":4,"y":2,"":5})"sv, &ep));
+  EXPECT_EQ(ep.pt.x, 1);
+  EXPECT_EQ(ep.pt.y, 2);
+  EXPECT_EQ(ep.keys, (std::vector<std::u8string>{u8"a", u8"b", u8""}));
+  EXPECT_EQ(ep.other, 5);
+}
+
+// NOLINTNEXTLINE
+TEST(ObjectRuleUnknownKey, DoesNotCountAsRequired) {
+  extended_point ep;
+  EXPECT_EQ(parse<extended_point_rule>(u8R"({"x":1,"w":3})"sv, &ep), make_error_code(error::incomplete_object));
+}
+
+// NOLINTNEXTLINE
+TEST(ObjectRuleUnknownKey, ValueError) {
+  extended_point ep;
+  EXPECT_EQ(parse<extended_point_rule>(u8R"({"x":1,"w":true,"y":2})"sv, &ep),
+            make_error_code(error::unexpected_boolean));
+}
+
+// NOLINTNEXTLINE
+TEST(ObjectRuleUnknownKey, BaseRejects) {
+  extended_point ep;
+  EXPECT_EQ(parse<extended_point_rule>(u8R"({"x":1,"z":3,"y":2})"sv, &ep),
+            make_error_code(error::unrecognized_property));
 }
 
 // NOLINTNEXTLINE
@@ -676,6 +770,79 @@ TEST(ObjectRule, IntegerTypes) {
 TEST(ObjectRule, IntegerOutOfRange) {
   integers v;
   EXPECT_EQ(parse<integers_rule>(u8R"({"uc":256})"sv, &v), make_error_code(peejay::error::number_out_of_range));
+}
+
+//-MARK: lenient_object_rule
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, Name) {
+  point pt;
+  EXPECT_STREQ(lenient_point_rule<2>{&pt}.name(), "object");
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, NoUnknownKeys) {
+  point pt;
+  EXPECT_FALSE(parse<lenient_point_rule<2>>(u8R"({"x":1,"y":2})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+  EXPECT_EQ(pt.y, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, UnknownKeysSkipped) {
+  point pt;
+  EXPECT_FALSE(parse<lenient_point_rule<2>>(u8R"({"a":1,"x":1,"b":{"c":[1,{"d":null}]},"y":2,"e":[]})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+  EXPECT_EQ(pt.y, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, EmptyKeySkippedWithPartTable) {
+  point pt;
+  EXPECT_FALSE(parse<lenient_point_rule<4>>(u8R"({"x":1,"":3,"y":2})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+  EXPECT_EQ(pt.y, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, MissingProperty) {
+  point pt;
+  EXPECT_EQ(parse<lenient_point_rule<2>>(u8R"({"x":1,"z":2})"sv, &pt), make_error_code(error::incomplete_object));
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, WrongValueType) {
+  point pt;
+  EXPECT_EQ(parse<lenient_point_rule<2>>(u8R"({"x":"1","y":2})"sv, &pt), make_error_code(error::unexpected_string));
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, OptionalPresent) {
+  point pt;
+  EXPECT_FALSE(parse<lenient_optional_point_rule>(u8R"({"z":[3],"y":2,"x":1})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+  EXPECT_EQ(pt.y, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, OptionalAbsent) {
+  point pt{.x = 0, .y = 7};
+  EXPECT_FALSE(parse<lenient_optional_point_rule>(u8R"({"x":1,"z":3})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+  EXPECT_EQ(pt.y, 7);
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, NoProperties) {
+  int unused = 0;
+  EXPECT_FALSE(parse<lenient_empty_rule>(u8"{}"sv, &unused));
+  EXPECT_FALSE(parse<lenient_empty_rule>(u8R"({"a":[1,{"b":2}],"c":null})"sv, &unused));
+}
+
+// NOLINTNEXTLINE
+TEST(LenientObjectRule, NotAnObject) {
+  int unused = 0;
+  EXPECT_EQ(parse<lenient_empty_rule>(u8"[]"sv, &unused), make_error_code(error::unexpected_array));
 }
 
 //-MARK: homogeneous_array_rule
@@ -1321,10 +1488,34 @@ public:
   using children = peejay::type_list::type_list<>;
   explicit hiding_rule(point* const pt) { this->set_properties({{u8"x"sv, {&pt->x}}}, {}); }
 };
+// A subclass of object_rule with no properties. It must be possible to create and destroy one during constant
+// evaluation.
+class empty_object_rule final : public peejay::rules::object_rule<policies, 0> {
+public:
+  constexpr empty_object_rule() noexcept = default;
+};
+static_assert([] {
+  empty_object_rule const r;
+  return std::string_view{r.name()} == "object";
+}());
+
 static_assert(sizeof(peejay::rules::integer_rule<policies>) == sizeof(peejay::rules::string_rule<policies>),
               "the terminal rules all have the same size");
+static_assert(sizeof(peejay::rules::integer_rule<policies>) == sizeof(peejay::rules::skip_rule<policies>),
+              "skip_rule is the same size as the terminal rules");
 static_assert(peejay::rules::context<policies, hiding_rule>::stack_bytes ==
               sizeof(hiding_rule) + sizeof(peejay::rules::integer_rule<policies>));
+
+// A subclass of lenient_object_rule whose own (empty) children hides those of object_rule. The skip_rule pushed by
+// lenient_object_rule must still be included in the size of the stack.
+class lenient_hiding_rule final : public peejay::rules::lenient_object_rule<policies, 1> {
+public:
+  using value_type = point;
+  using children = peejay::type_list::type_list<>;
+  explicit lenient_hiding_rule(point* const pt) { this->set_properties({{u8"x"sv, {&pt->x}}}); }
+};
+static_assert(peejay::rules::context<policies, lenient_hiding_rule>::stack_bytes ==
+              sizeof(lenient_hiding_rule) + sizeof(peejay::rules::skip_rule<policies>));
 
 // A rule which never pops. Each of the first six array elements gets a new instance of this rule, so the stack fills
 // without deep nesting. The seventh element is parsed by an array rule which then has no room for its element rule.
@@ -1409,6 +1600,13 @@ TEST(RuleContext, StrictlyAlignedRule) {
 TEST(RuleContext, HiddenBaseChildren) {
   point pt;
   EXPECT_FALSE(parse<hiding_rule>(u8R"({"x":1})"sv, &pt));
+  EXPECT_EQ(pt.x, 1);
+}
+
+// NOLINTNEXTLINE
+TEST(RuleContext, HiddenBaseChildrenLenient) {
+  point pt;
+  EXPECT_FALSE(parse<lenient_hiding_rule>(u8R"({"a":{"b":[1]},"x":1})"sv, &pt));
   EXPECT_EQ(pt.x, 1);
 }
 

@@ -4,6 +4,7 @@ Rules
 .. code-block:: cpp
 
    #include "peejay/rules/non_terminal_rule.hpp"   // Includes all of the headers below.
+   #include "peejay/rules/skip_rule.hpp"           // skip_rule, skipped_value
    #include "peejay/rules/terminals.hpp"           // bool_rule, integer_rule, float_rule, string_rule
    #include "peejay/rules/rule.hpp"                // rule, context, context_base, backend
    #include "peejay/rules/errors.hpp"              // error, error_category
@@ -23,10 +24,16 @@ Rules
      template <policies Policies, std::size_t RequiredElements, std::size_t OptionalElements = 0,
                user_rule<Policies>... UserRules>
      class object_rule;
+     template <policies Policies, std::size_t RequiredElements, std::size_t OptionalElements = 0,
+               user_rule<Policies>... UserRules>
+     class lenient_object_rule;
      template <policies Policies, emplace_back_container Container, typename Rule = /* see below */,
                std::size_t MaxElements = 0>
      class homogeneous_array_rule;
      template <policies Policies, enum_target T, std::size_t Elements> class enum_rule;
+
+     struct skipped_value {};
+     template <policies Policies = default_policies> class skip_rule;
 
      enum class error : int;
    }
@@ -35,8 +42,9 @@ The rules sub-library reads a JSON document directly into your own types, withou
 building a DOM and without allocating memory. You describe the shape of the document
 with **rules**. Each rule parses one JSON value and stores it in an object that you
 supply. The library provides rules for the built-in types, for objects with a fixed set
-of properties, for arrays, and for strings that name enumerators. You can also write your
-own rules. :ref:`tutorial:read values into your own types` introduces them.
+of properties, for arrays, for strings that name enumerators, and for skipping any value.
+You can also write your own rules. :ref:`tutorial:read values into your own types`
+introduces them.
 
 How a parse works
 -----------------
@@ -425,8 +433,28 @@ When the derived class is a template, name the base class in full, as in
    Also available for two iterator and sentinel pairs, and for two ranges. There may be
    at most ``RequiredElements`` required and ``OptionalElements`` optional properties.
 
+``virtual std::error_code unknown_key(context_base<Policies>* context, std::u8string_view key)``
+   Called for a key that is neither a required nor an optional property. The default
+   returns ``error::unrecognized_property``. Override it to accept other keys: the
+   override must either push a rule to parse the key's value, or return an error. A rule
+   that it pushes must be listed in the derived class's ``children``; ``object_rule``\ 's
+   ``children`` already include the terminal rules, ``skip_rule``, and ``UserRules``.
+   ``key`` is valid only until the function returns. This function is ``protected``. For
+   example, to keep a count of the other keys and ignore their values:
+
+   .. code-block:: cpp
+
+      std::error_code unknown_key(context_base<policies>* const context, std::u8string_view const) override {
+        ++pt_->extra_keys;
+        return this->push<skip_rule<policies>>(this, context);
+      }
+
+   To ignore other keys without doing anything else, derive from ``lenient_object_rule``
+   instead.
+
 An object must contain every required property and may contain any of the optional ones.
-A key that is neither produces ``unrecognized_property``; a missing required property
+A key that is neither is passed to ``unknown_key()``, which produces
+``unrecognized_property`` unless it is overridden; a missing required property
 produces ``incomplete_object``. The variable for an optional property that is absent is
 left unchanged, so give it its default value first.
 
@@ -443,7 +471,8 @@ The pointer in each property chooses the rule that parses its value:
 
 Behaviour:
 
-* Every property must be present. A key that is not one of the properties fails with
+* Every required property must be present. A key that is not one of the properties is
+  passed to ``unknown_key()``; unless that is overridden, it fails with
   ``error::unrecognized_property``. An object that lacks a property fails with
   ``error::incomplete_object`` when it ends.
 * Properties can appear in any order. If a key appears more than once, the last value
@@ -452,6 +481,34 @@ Behaviour:
   error.
 * A rule can't name itself in its own ``UserRules``, because the rule is not yet a
   complete type. A recursive grammar needs a rule derived directly from ``rule``.
+
+``lenient_object_rule``
+-----------------------
+
+.. code-block:: cpp
+
+   template <policies Policies, std::size_t RequiredElements, std::size_t OptionalElements = 0,
+             user_rule<Policies>... UserRules>
+   class lenient_object_rule : public object_rule<Policies, RequiredElements, OptionalElements, UserRules...>;
+
+The same as ``object_rule``, except that a key which is not one of the properties is
+skipped, together with its value, instead of failing with ``unrecognized_property``. Use
+it to read a few properties from objects that may contain others. Required properties
+must still be present. It has the same template parameters and constructors as
+``object_rule``:
+
+.. code-block:: cpp
+
+   class point_rule final : public lenient_object_rule<policies, 2> {
+   public:
+     using value_type = point;
+     explicit point_rule(point* const pt) : lenient_object_rule{{u8"x"sv, &pt->x}, {u8"y"sv, &pt->y}} {}
+     [[nodiscard]] char const* name() const noexcept override { return "point"; }
+   };
+
+This rule accepts ``{"x": 1, "label": "origin", "y": 2}``. It overrides ``unknown_key()``
+to push a ``skip_rule``, and a class derived from it may override that function again.
+:doc:`../howto/ignore-unknown-properties` has a complete example.
 
 ``homogeneous_array_rule``
 --------------------------
@@ -542,6 +599,30 @@ a ``T*`` and the enumerators:
 A string that matches none of the enumerators fails with
 ``error::unrecognized_enumerator``. If two enumerators have the same string, the first is
 used.
+
+``skip_rule``
+-------------
+
+.. code-block:: cpp
+
+   template <policies Policies = default_policies> class skip_rule final : public rule<Policies>;
+
+Accepts any JSON value and discards it. An array or object is skipped with all of its
+contents, however deeply they are nested, and the rule then pops itself. It keeps count
+of the nesting rather than pushing other rules, so it needs only one stack frame. Its
+``value_type`` is ``skipped_value``, an empty struct.
+
+``skip_rule()``
+   Constructs the rule. Also available with a ``skipped_value*`` argument, which is
+   ignored.
+
+Use it:
+
+* in an override of ``object_rule::unknown_key()``, to ignore keys that the rule doesn't
+  recognize, together with their values. ``lenient_object_rule`` does this;
+* as one of an ``object_rule``\ 's ``UserRules``, so that a property that points to a
+  ``skipped_value`` accepts any value and ignores it;
+* as the root of a context, which then accepts any JSON document.
 
 When a parse fails
 ------------------

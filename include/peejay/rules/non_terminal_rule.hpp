@@ -39,6 +39,7 @@
 #ifndef PEEJAY_RULES_NON_TERMINAL_RULE_HPP
 #define PEEJAY_RULES_NON_TERMINAL_RULE_HPP
 
+#include "peejay/rules/skip_rule.hpp"
 #include "peejay/rules/terminals.hpp"
 
 // Standard library
@@ -82,12 +83,15 @@ inline constexpr std::size_t count_v = (std::size_t{std::is_same_v<T, Ts>} + ...
 /// for example `string_rule<Policies, arrayvec<char8_t, 16>>`.
 ///
 /// Every required property must be present in the object; an optional property may be absent. A key which is not one
-/// of the properties produces error::unrecognized_property and an object which is missing a required property
-/// produces error::incomplete_object.
+/// of the properties is passed to unknown_key(), which by default produces error::unrecognized_property. An object
+/// which is missing a required property produces error::incomplete_object.
+///
+/// To accept other keys, override unknown_key() in the subclass. The override must push a rule to parse the key's
+/// value or return an error. lenient_object_rule is a subclass which skips unknown keys and their values.
 ///
 /// If necessary, the fields of the final object can be validated by overriding the end_object() member function in
-/// the subclass. This override may check the fields and return an error if the check fails otherwise call the
-/// base class implementation.
+/// the subclass. This override must be noexcept. It may check the fields and return an error if the check fails
+/// otherwise call the base class implementation.
 ///
 /// \tparam Policies  The parser policies.
 /// \tparam RequiredElements  The maximum number of required properties.
@@ -115,8 +119,9 @@ class object_rule : public rule<Policies> {
 public:
   /// The parser policies.
   using policies = Policies;
-  /// The rules that this rule may push.
-  using children = type_list::concat<builtin_rules<Policies>, type_list::type_list<UserRules...>>;
+  /// The rules that this rule may push. skip_rule is included so that an override of unknown_key() can push it
+  /// without declaring `children`.
+  using children = type_list::concat<builtin_rules<Policies>, type_list::type_list<skip_rule<Policies>, UserRules...>>;
   /// An object property: a key and a pointer to the location where its value will be stored. A default-constructed
   /// property holds std::monostate and never matches a key.
   using property =
@@ -129,15 +134,15 @@ public:
   /// Called at the start of the object.
   /// \param context  The parse context.
   /// \returns Success.
-  std::error_code begin_object(context_base<Policies>* const context) override {
+  std::error_code begin_object(context_base<Policies>* const context) noexcept override {
     (void)context;
     return {};
   }
   /// Called for each key in the object. If \p k matches one of the properties, pushes the rule which will parse its
-  /// value.
+  /// value. Otherwise, passes \p k to unknown_key().
   /// \param context  The parse context.
   /// \param k  The object key.
-  /// \returns error::unrecognized_property if \p k is not one of the properties, peejay::error::nesting_too_deep if
+  /// \returns The result of unknown_key() if \p k is not one of the properties, peejay::error::nesting_too_deep if
   ///   there is no space for the rule, otherwise success.
   std::error_code key(context_base<Policies>* const context, std::u8string_view const k) override {
     // Unused entries hold std::monostate and an empty key: they must not match an empty key in the input.
@@ -164,12 +169,12 @@ public:
     if (auto const pos = std::ranges::find_if(optional_, pred); pos != std::ranges::end(optional_)) {
       return std::visit(v, pos->second);
     }
-    return peejay::rules::error::unrecognized_property;
+    return this->unknown_key(context, k);
   }
   /// Called at the end of the object. Pops this rule if all of the properties were seen.
   /// \param context  The parse context.
   /// \returns error::incomplete_object if any of the properties were not seen, otherwise success.
-  std::error_code end_object(context_base<Policies>* const context) override {
+  std::error_code end_object(context_base<Policies>* const context) noexcept override {
     if (!seen_.all()) {
       return peejay::rules::error::incomplete_object;
     }
@@ -179,7 +184,7 @@ public:
 protected:
   /// Constructs a rule with no properties. A subclass must call set_properties() before the rule is used unless
   /// \p RequiredElements is 0.
-  object_rule() : seen_{~0ULL} {}
+  constexpr object_rule() noexcept = default;
 
   /// Constructs a rule which requires the properties [\p first_required, \p last_required) and has no optional
   /// properties. Equivalent to calling set_properties(first_required, last_required).
@@ -243,7 +248,19 @@ protected:
   }
 
   /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  ~object_rule() noexcept = default;
+  constexpr ~object_rule() noexcept = default;
+
+  /// Called by key() when \p k is not one of the properties. A subclass can override this function to accept other
+  /// keys. The override must either push a rule to parse the key's value, or return an error. A rule which it pushes
+  /// must be listed in the subclass's `children`.
+  /// \param context  The parse context.
+  /// \param k  The object key. It is valid only until the function returns.
+  /// \returns error::unrecognized_property unless overridden.
+  virtual std::error_code unknown_key(context_base<Policies>* const context, std::u8string_view const k) {
+    (void)context;
+    (void)k;
+    return peejay::rules::error::unrecognized_property;
+  }
 
   /// Sets the properties which the object must contain and the properties which it may contain, replacing any that
   /// were set before.
@@ -333,7 +350,7 @@ private:
   /// The optional properties. Unused entries hold std::monostate.
   std::array<property, OptionalElements> optional_;
   /// The properties which have been seen. The bits for unused entries are set.
-  std::bitset<RequiredElements> seen_;
+  std::bitset<RequiredElements> seen_ = ~0ULL;
 };
 
 namespace details {
@@ -354,6 +371,39 @@ template <typename Rule>
 struct base_children<Rule> {
   /// The rules that object_rule may push.
   using type = std::remove_pointer_t<decltype(details::object_rule_base(std::declval<Rule const*>()))>::children;
+};
+
+/// \brief A base class for rules which parse a JSON object with a fixed set of properties and ignore any other keys.
+///
+/// This is the same as object_rule except that a key which is not one of the properties, and its value, are skipped
+/// with skip_rule rather than producing error::unrecognized_property. The required properties must still be present.
+///
+/// \tparam Policies  The parser policies.
+/// \tparam RequiredElements  The maximum number of required properties.
+/// \tparam OptionalElements  The maximum number of optional properties.
+/// \tparam UserRules  Additional rules for property values. See object_rule.
+template <policies Policies, std::size_t RequiredElements, std::size_t OptionalElements = 0,
+          user_rule<Policies>... UserRules>
+class lenient_object_rule : public object_rule<Policies, RequiredElements, OptionalElements, UserRules...> {
+  using inherited = object_rule<Policies, RequiredElements, OptionalElements, UserRules...>;
+
+protected:
+  /// The constructors of object_rule. Like those of object_rule, they are protected.
+  using inherited::inherited;
+  /// Constructs a rule with no properties. A subclass must call set_properties() before the rule is used unless
+  /// \p RequiredElements is 0.
+  constexpr lenient_object_rule() noexcept = default;
+  /// Rules are not destroyed through this type: they are discarded without running their destructors.
+  constexpr ~lenient_object_rule() noexcept = default;
+
+  /// Called by key() when \p k is not one of the properties. Pushes skip_rule to discard the key's value.
+  /// \param context  The parse context.
+  /// \param k  The object key (ignored).
+  /// \returns peejay::error::nesting_too_deep if there is no space for the rule, otherwise success.
+  std::error_code unknown_key(context_base<Policies>* const context, std::u8string_view const k) override {
+    (void)k;
+    return this->template push<skip_rule<Policies>>(this, context);
+  }
 };
 
 /// \brief This concept is satisfied by a type to which enum_rule can assign a value: an enumeration or one of the
