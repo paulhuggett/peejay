@@ -89,7 +89,7 @@ protected:
   /// \param args  Arguments passed to the T constructor for each element.
   template <std::integral SizeType, typename... Args>
   static void init(pbi begin, SizeType* size, SizeType count,
-                   Args&&... args) noexcept(std::is_nothrow_constructible_v<T, Args...>);
+                   Args const&... args) noexcept(std::is_nothrow_constructible_v<T, Args const&...>);
 
   /// Replaces the contents of a container with copies of (or values moved from) the elements of another.
   ///
@@ -123,8 +123,8 @@ protected:
   /// \param new_size  The required number of elements.
   /// \param args  Arguments passed to the T constructor for each new element.
   template <std::integral SizeType, typename... Args>
-  static void resize(pbi begin, SizeType *size, std::size_t new_size,
-                     Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args...>);
+  static void resize(pbi begin, SizeType* size, std::size_t new_size,
+                     Args const&... args) noexcept(std::is_nothrow_constructible_v<T, Args const&...>);
 
   /// Replaces the contents of the container with \p count copies of \p value.
   ///
@@ -246,14 +246,14 @@ void avbase<T>::init(pbi begin, SizeType* const size, [[maybe_unused]] std::size
 
 template <typename T>
 template <std::integral SizeType, typename... Args>
-void avbase<T>::init(pbi begin, SizeType *const size, SizeType count,
-                     Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args...>) {
+void avbase<T>::init(pbi begin, SizeType* const size, SizeType count,
+                     Args const&... args) noexcept(std::is_nothrow_constructible_v<T, Args const&...>) {
   *size = 0;
   auto const construct = [size, &args...](auto &t) {
     std::construct_at(std::to_address(&t), args...);
     ++(*size);
   };
-  if constexpr (std::is_nothrow_constructible_v<T, Args...>) {
+  if constexpr (std::is_nothrow_constructible_v<T, Args const&...>) {
     std::for_each(begin, begin + count, construct);
   } else {
     try {
@@ -328,8 +328,8 @@ void avbase<T>::clear(SizeType *const size, pbi const first, pbi const last) noe
 // ~~~~~~
 template <typename T>
 template <std::integral SizeType, typename... Args>
-void avbase<T>::resize(pbi const begin, SizeType *const size, std::size_t const new_size,
-                       Args &&...args) noexcept(std::is_nothrow_constructible_v<T, Args...>) {
+void avbase<T>::resize(pbi const begin, SizeType* const size, std::size_t const new_size,
+                       Args const&... args) noexcept(std::is_nothrow_constructible_v<T, Args const&...>) {
   auto const end = begin + *size;
   auto const new_end = begin + new_size;
   if (new_size < *size) {
@@ -343,7 +343,7 @@ void avbase<T>::resize(pbi const begin, SizeType *const size, std::size_t const 
       (*size)++;
     }
   };
-  if constexpr (std::is_nothrow_constructible_v<T, Args...>) {
+  if constexpr (std::is_nothrow_constructible_v<T, Args const&...>) {
     construct();
   } else {
     try {
@@ -1126,7 +1126,7 @@ private:
   /// \tparam Args  The types of the arguments passed to the T constructor.
   /// \param count  The new number of elements in the container. Must be less than or equal to Size.
   /// \param args  Arguments passed to the T constructor for each new element.
-  template <typename... Args> void resize_impl(size_type count, Args &&...args);
+  template <typename... Args> void resize_impl(size_type count, Args const&... args);
 
   /// Converts the const-iterator \p pos, which must be an iterator reference
   /// to this container, to a non-const iterator referencing the same element.
@@ -1230,9 +1230,9 @@ template <typename T, std::size_t Size> void arrayvec<T, Size>::clear() noexcept
 // ~~~~~~
 template <typename T, std::size_t Size>
 template <typename... Args>
-void arrayvec<T, Size>::resize_impl(size_type count, Args &&...args) {
+void arrayvec<T, Size>::resize_impl(size_type count, Args const&... args) {
   assert(count <= this->max_size());
-  details::avbase<T>::resize(this->begin(), &size_, std::min(count, this->max_size()), std::forward<Args>(args)...);
+  details::avbase<T>::resize(this->begin(), &size_, std::min(count, this->max_size()), args...);
 }
 
 template <typename T, std::size_t Size> void arrayvec<T, Size>::resize(size_type count) {
