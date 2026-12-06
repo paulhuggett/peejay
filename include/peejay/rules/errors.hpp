@@ -39,6 +39,7 @@
 
 #include <string>
 #include <system_error>
+#include <type_traits>
 
 #include "peejay/details/portab.hpp"
 
@@ -64,50 +65,71 @@ enum class error : int {
   no_active_rule,           ///< An event was received after the context's parse had ended.
 };
 
+// ******************
+// * error category *
+// ******************
 /// The error category for peejay::rules::error values.
 class error_category final : public std::error_category {
 public:
-  /// \returns The name of this error category.
-  char const* name() const noexcept override { return "peejay rule"; }
-  /// \param err  An error value. This should be one of the peejay::rules::error enumerators.
-  /// \returns A description of the error \p err. If PEEJAY_MINIMAL_ERROR_MESSAGES is non-zero, the decimal value of
-  ///   \p err.
-  std::string message(int const err) const override {
+  /// Returns a pointer to a C string naming the error category.
+  ///
+  /// \returns The string "peejay rule".
+  [[nodiscard]] constexpr char const* name() const noexcept override { return "peejay rule"; }
+
+  /// Returns a string describing the given error in the rules category.
+  ///
+  /// \param err  An error number which should be one of the values in the
+  ///   peejay::rules::error enumeration.
+  /// \returns  The message that corresponds to the error \p err. If PEEJAY_MINIMAL_ERROR_MESSAGES is non-zero, the
+  ///   decimal value of \p err.
+  [[nodiscard]] std::string message(int const err) const override {
 #if PEEJAY_MINIMAL_ERROR_MESSAGES
     return std::to_string(err);
 #else
-    auto const* result = "unknown error";
     switch (static_cast<error>(err)) {
-    case error::none: result = "none"; break;
-    case error::unexpected_null: result = "unexpected null"; break;
-    case error::unexpected_boolean: result = "unexpected boolean"; break;
-    case error::unexpected_number: result = "unexpected number"; break;
-    case error::unexpected_string: result = "unexpected string"; break;
-    case error::unexpected_array: result = "unexpected array"; break;
-    case error::unexpected_end_array: result = "unexpected end of array"; break;
-    case error::unexpected_object: result = "unexpected object"; break;
-    case error::unexpected_object_key: result = "unexpected object key"; break;
-    case error::unexpected_end_object: result = "unexpected end object"; break;
-    case error::unrecognized_property: result = "unrecognized property"; break;
-    case error::incomplete_object: result = "incomplete object"; break;
-    case error::too_many_array_elements: result = "too many array elements"; break;
-    case error::unrecognized_enumerator: result = "unrecognized enumerator"; break;
-    case error::no_active_rule: result = "no active rule"; break;
+    case error::none: return "none";
+    case error::unexpected_null: return "unexpected null";
+    case error::unexpected_boolean: return "unexpected boolean";
+    case error::unexpected_number: return "unexpected number";
+    case error::unexpected_string: return "unexpected string";
+    case error::unexpected_array: return "unexpected array";
+    case error::unexpected_end_array: return "unexpected end of array";
+    case error::unexpected_object: return "unexpected object";
+    case error::unexpected_object_key: return "unexpected object key";
+    case error::unexpected_end_object: return "unexpected end object";
+    case error::unrecognized_property: return "unrecognized property";
+    case error::incomplete_object: return "incomplete object";
+    case error::too_many_array_elements: return "too many array elements";
+    case error::unrecognized_enumerator: return "unrecognized enumerator";
+    case error::no_active_rule: return "no active rule";
     default: break;
     }
-    return result;
+    return "unknown PJ rule error code";
 #endif  // PEEJAY_MINIMAL_ERROR_MESSAGES
   }
 };
 
+namespace details {
+
+/// The single instance of the rules error category. It is constant-initialized, so using it needs no guard
+/// variable, and (where supported) it is never destroyed, so it needs no exit-time destructor either.
+#if defined(__has_cpp_attribute) && __has_cpp_attribute(clang::no_destroy)
+[[clang::no_destroy]]
+#endif
+inline constinit error_category const error_category_instance;
+
+}  // end namespace details
+
+// make error code
+// ~~~~~~~~~~~~~~~
 /// Converts a peejay::rules::error value to a std::error_code.
 ///
 /// \param e  The error value to be converted.
-/// \returns A std::error_code with value \p e and category peejay::rules::error_category.
-inline std::error_code make_error_code(error const e) noexcept {
-  static error_category const cat;
-  static_assert(std::is_same_v<std::underlying_type_t<error>, int>, "The underlying type of import error must be int");
-  return {static_cast<int>(e), cat};
+/// \returns  A std::error_code which encapsulates the error \p e.
+[[nodiscard]] inline std::error_code make_error_code(error const e) noexcept {
+  static_assert(std::is_same_v<std::underlying_type_t<error>, int>,
+                "The underlying type of peejay::rules::error must be int");
+  return {static_cast<int>(e), details::error_category_instance};
 }
 
 }  // end namespace peejay::rules
