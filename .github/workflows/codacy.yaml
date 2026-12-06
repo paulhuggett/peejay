@@ -51,7 +51,7 @@ jobs:
           CCT_DOWNLOAD_URL: https://github.com/codacy/codacy-clang-tidy/releases/download/${{ env.CCT_VERSION }}/${{ env.CCT }}-${{ env.CCT_VERSION }}
         run: |
           mkdir -p "${HOME}/cct"
-          curl -L "${CCT_DOWNLOAD_URL}" -o "${HOME}/cct/${CCT}-${CCT_VERSION}"
+          curl --proto '=https' -L "${CCT_DOWNLOAD_URL}" -o "${HOME}/cct/${CCT}-${CCT_VERSION}"
           chmod +x "${HOME}/cct/${CCT}-${CCT_VERSION}"
 
       - name: Configure
@@ -93,6 +93,7 @@ jobs:
           # Send the results to Codacy
           curl                                                   \
             -XPOST                                               \
+            --proto '=https'                                     \
             -L                                                   \
             -H "project-token: $TOKEN"                           \
             -H "Content-type: application/json"                  \
@@ -101,6 +102,7 @@ jobs:
           # Signal that Codacy can use the sent results and start a new analysis
           curl                                           \
             -XPOST                                       \
+            --proto '=https'                             \
             -L                                           \
             -H "project-token: $TOKEN"                   \
             -H "Content-type: application/json"          \
