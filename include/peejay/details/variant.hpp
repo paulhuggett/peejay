@@ -39,10 +39,11 @@
 #define PEEJAY_DETAILS_VARIANT_HPP
 
 #include <algorithm>
-#include <bit>
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <type_traits>
 
 #include "peejay/details/portab.hpp"
@@ -192,7 +193,7 @@ public:
   void destroy() noexcept(std::is_nothrow_destructible_v<T>) {
     assert((holds_ == static_cast<std::size_t>(type_list::index_of_v<Members, T>)) &&
            "The variant does not hold the expected type");
-    std::destroy_at(std::bit_cast<T *>(&contents_[0]));
+    std::destroy_at(std::launder(this->storage<T>()));
 #ifndef NDEBUG
     std::memset(&contents_[0], 0, sizeof(contents_));
     holds_ = type_list::npos;
@@ -212,7 +213,7 @@ public:
     this->protect(/*usable=*/true);
     assert((holds_ == type_list::npos) && "The variant is already holding a value");
     // TODO: validate the pattern...
-    auto *const result = std::construct_at(std::bit_cast<T *>(&contents_[0]), std::forward<Args>(args)...);
+    auto* const result = std::construct_at(this->storage<T>(), std::forward<Args>(args)...);
 #ifndef NDEBUG
     holds_ = type_list::index_of_v<Members, T>;
 #endif  // NDEBUG
@@ -225,7 +226,7 @@ public:
     requires type_list::has_type_v<Members, T>
   T& get() noexcept {
     assert(holds_ == static_cast<std::size_t>(type_list::index_of_v<Members, T>));
-    return *std::bit_cast<T *>(&contents_[0]);
+    return *std::launder(this->storage<T>());
   }
   /// \tparam T  The type of the value held by the variant.
   /// \returns A reference to the value held by the variant.
@@ -233,7 +234,7 @@ public:
     requires type_list::has_type_v<Members, T>
   T const& get() const noexcept {
     assert(holds_ == static_cast<std::size_t>(type_list::index_of_v<Members, T>));
-    return *std::bit_cast<T const *>(&contents_[0]);
+    return *std::launder(this->storage<T>());
   }
 #ifndef NDEBUG
   /// \returns The index within Members of the type of the value held by the variant, or type_list::npos if the
@@ -242,6 +243,17 @@ public:
 #endif  // NDEBUG
 
 private:
+  /// \tparam T  The type of the value to be accessed.
+  /// \returns A pointer to the variant's storage, as a pointer to \p T. Use std::launder() on the result to reach a
+  ///   value that is held by the variant.
+  template <typename T> [[nodiscard]] T* storage() noexcept { return reinterpret_cast<T*>(&contents_[0]); }
+  /// \tparam T  The type of the value to be accessed.
+  /// \returns A pointer to the variant's storage, as a pointer to \p T. Use std::launder() on the result to reach a
+  ///   value that is held by the variant.
+  template <typename T> [[nodiscard]] T const* storage() const noexcept {
+    return reinterpret_cast<T const*>(&contents_[0]);
+  }
+
 #ifndef NDEBUG
   /// The index within Members of the type of the value held, or type_list::npos.
   std::size_t holds_ = type_list::npos;
@@ -346,7 +358,7 @@ auto variant<Members>::aligned_unique_ptr() -> unique_ptr_aligned<T> {
   auto const free = &std::free;
 #endif
   assert((ptr != nullptr) && "aligned_malloc() failed");
-  return unique_ptr_aligned<T>(std::bit_cast<std::byte *>(ptr), free);
+  return unique_ptr_aligned<T>(static_cast<std::byte*>(ptr), free);
 }
 
 template <type_list::sequence Members>

@@ -37,7 +37,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cassert>
 #include <cstddef>
 #include <initializer_list>
@@ -774,10 +773,10 @@ public:
 
   /// Direct access to the underlying array.
   /// \returns A pointer to the first element of the underlying array.
-  [[nodiscard]] constexpr T const* data() const noexcept { return std::bit_cast<T const*>(data_.data()); }
+  [[nodiscard]] constexpr T const* data() const noexcept { return reinterpret_cast<T const*>(data_.data()); }
   /// Direct access to the underlying array.
   /// \returns A pointer to the first element of the underlying array.
-  [[nodiscard]] constexpr T* data() noexcept { return std::bit_cast<T*>(data_.data()); }
+  [[nodiscard]] constexpr T* data() noexcept { return reinterpret_cast<T*>(data_.data()); }
 
   /// \brief Access the specified element.
   ///
@@ -1117,7 +1116,7 @@ private:
   void flood() noexcept {
 #ifndef NDEBUG
     T *const p = this->data();
-    std::fill(std::bit_cast<std::byte *>(p + this->size()), std::bit_cast<std::byte *>(p + this->max_size()),
+    std::fill(reinterpret_cast<std::byte*>(p + this->size()), reinterpret_cast<std::byte*>(p + this->max_size()),
               std::byte{0xFF});
 #endif
   }
