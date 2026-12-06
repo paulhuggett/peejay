@@ -186,7 +186,8 @@ is registered with ``std::is_error_code_enum``.
      - The end of an object reached a rule that was not parsing an object.
    * - ``unrecognized_property``
      - An object has a key that is not one of the ``object_rule``\ 's required or optional
-       properties.
+       properties, and the rule does not override ``unknown_key()`` to accept it.
+       ``lenient_object_rule`` skips such keys instead.
    * - ``incomplete_object``
      - An object ended without one of the ``object_rule``\ 's required properties.
    * - ``too_many_array_elements``

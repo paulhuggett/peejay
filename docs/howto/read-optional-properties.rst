@@ -64,7 +64,7 @@ Some points to notice
 * An object that lacks a required property fails with ``incomplete object``, as the
   third document does.
 * A key that is in neither list fails with ``unrecognized property``, as the fourth
-  document does.
+  document does. To skip such keys instead, see :doc:`ignore-unknown-properties`.
 * An optional property is not the same as a property whose value may be ``null``. To
   accept ``null``, write a rule for the value, such as the ``optional_int_rule`` in
   :doc:`write-a-rule`.

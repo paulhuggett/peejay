@@ -59,6 +59,7 @@ if(PEEJAY_UNITTEST)
     test_number.cpp
     test_pointer_based_iterator.cpp
     test_rule_non_terminals.cpp
+    test_rule_skip.cpp
     test_rule_terminals.cpp
     test_string.cpp
     test_transcoder_input.cpp
