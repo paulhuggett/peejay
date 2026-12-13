@@ -196,7 +196,7 @@ private:
       return whitespace_matcher::multi_line_comment(parser, code_unit);
 
     case state::whitespace_multi_line_comment: return whitespace_matcher::multi_line_comment(parser, code_unit);
-    default: unreachable(); break;
+    default: unreachable(); break;  // LCOV_EXCL_LINE: comment() is only called for the comment states.
     }
   }
 
