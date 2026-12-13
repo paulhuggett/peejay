@@ -183,6 +183,10 @@ struct default_policies {
   /// input). This can be important for detailed error reporting but can
   /// be unnecessary in some applications.
   static constexpr bool pos_tracking = true;
+  /// Should JSON-C style comments (`//` to the end of the line and `/* ... */`) be accepted wherever whitespace is
+  /// permitted? Comments are not part of standard JSON so this is disabled by default. When it is false, the code
+  /// that recognizes comments is not compiled.
+  static constexpr bool comments = false;
 
   /// Representation of floating-point numbers. Set to peejay::no_float_type
   /// to disable support altogether

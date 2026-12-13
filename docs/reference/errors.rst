@@ -62,7 +62,9 @@ Each example is a complete input that causes the error.
      - ``{"a":1 "b":2}``, ``{``
    * - ``expected_token``
      - A value is missing: the input is empty or only whitespace, a value is not
-       allowed here, or a comma is followed by ``]``.
+       allowed here, or a comma is followed by ``]``. When
+       :ref:`comments <policy-comments>` are enabled, also a ``/`` that does not start a
+       comment, or input that ends inside a ``/* ... */`` comment.
      - (empty input), ``]``, ``[1,]``
    * - ``invalid_escape_char``
      - A backslash in a string is followed by a character other than

@@ -48,6 +48,7 @@ if(PEEJAY_UNITTEST)
     test_arrayvec.cpp
     test_big_uint.cpp
     test_boolean.cpp
+    test_comments.cpp
     test_coord.cpp
     test_dom.cpp
     test_json.cpp

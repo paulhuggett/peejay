@@ -159,7 +159,7 @@ template <typename Policies> struct mockable_callbacks {
 
 template <typename T>
   requires(std::is_arithmetic_v<T>)
-static std::u8string to_u8string(T const v) {
+std::u8string to_u8string(T const v) {
   std::string const s = std::to_string(v);
   std::u8string resl;
   resl.reserve(s.size());
@@ -167,9 +167,9 @@ static std::u8string to_u8string(T const v) {
   return resl;
 }
 
-class json_out_callbacks {
+template <peejay::policies Policies> class basic_json_out_callbacks {
 public:
-  using policies = peejay::default_policies;
+  using policies = Policies;
   [[nodiscard]] constexpr std::u8string const &result() const noexcept { return out_; }
 
   std::error_code string_value(std::u8string_view const &s) {
@@ -199,5 +199,6 @@ private:
   }
   std::u8string out_;
 };
+using json_out_callbacks = basic_json_out_callbacks<peejay::default_policies>;
 
 #endif  // PEEJAY_UNITTESTS_CALLBACKS_HPP

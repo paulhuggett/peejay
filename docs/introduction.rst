@@ -102,8 +102,9 @@ Correct numbers
    certain of the correctly rounded result, it reports an error rather than guess.
 
 Strict conformance
-   peejay accepts only standard JSON. It does not accept comments, trailing commas,
-   single-quoted strings, ``NaN``, or a byte-order mark.
+   peejay accepts only standard JSON. It does not accept trailing commas,
+   single-quoted strings, ``NaN``, or a byte-order mark. Comments are rejected
+   unless a policy enables them.
 
 When to use peejay
 ------------------
