@@ -69,8 +69,8 @@ concept character = type_list::has_type_v<type_list::type_list<char8_t, char, si
 /// - `integer_type`: a signed integral type.
 /// - `max_significant_digits` (optional): an unsigned integral value giving the number of significant digits of a
 ///   number that are retained by the parser.
-/// - `comments` (optional): a bool which, if true, enables JSON-C style comments (`//` to the end of the line and
-///   `/* ... */`) wherever whitespace is permitted. If absent, comments are not accepted.
+/// - `comments` (optional): a bool which, if true, enables JSON-C style comments (`//` line comments and C-style
+///   block comments) wherever whitespace is permitted. If absent, comments are not accepted.
 ///
 /// See peejay::default_policies for an example.
 template <typename Policies>

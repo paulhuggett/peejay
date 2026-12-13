@@ -47,8 +47,8 @@ namespace peejay::details {
 
 /// Matches a run of whitespace. Line endings (LF, CR, or CR/LF) advance the parser's line number.
 ///
-/// If the policy enables comments, JSON-C style comments (`//` to the end of the line and `/* ... */`) are treated as
-/// whitespace. Otherwise, the code which handles them is not compiled.
+/// If the policy enables comments, JSON-C style comments (`//` line comments and C-style block comments) are treated
+/// as whitespace. Otherwise, the code which handles them is not compiled.
 ///
 /// \tparam Backend  The parser backend type.
 template <backend Backend> class whitespace_matcher {
@@ -159,7 +159,7 @@ private:
   /// \param code_unit  A UTF-8 code unit from the input.
   /// \returns True if \p code_unit was consumed, false otherwise.
   static bool comment(parser_type& parser, char8_t const code_unit)
-    requires(comments)
+    requires comments
   {
     switch (parser.get_state()) {
     case state::whitespace_comment_start:
@@ -208,7 +208,7 @@ private:
   /// \param code_unit  A UTF-8 code unit from the input.
   /// \returns True.
   static bool multi_line_comment(parser_type& parser, char8_t const code_unit)
-    requires(comments)
+    requires comments
   {
     switch (code_unit) {
     case '*': parser.set_state(state::whitespace_multi_line_comment_star); break;

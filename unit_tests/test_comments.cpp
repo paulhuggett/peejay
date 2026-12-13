@@ -99,7 +99,7 @@ INSTANTIATE_TEST_SUITE_P(
                     std::make_tuple(u8"/* a **/null"sv, u8"null"sv),         // two asterisks before the slash
                     std::make_tuple(u8"/* a * b */null"sv, u8"null"sv),      // a lone asterisk
                     std::make_tuple(u8"/* a / b */null"sv, u8"null"sv),      // a lone slash
-                    std::make_tuple(u8"/*/ */null"sv, u8"null"sv),           // "/*/" does not end the comment
+                    std::make_tuple(u8"/*/ */null"sv, u8"null"sv),           // a slash after the opener doesn't end it
                     std::make_tuple(u8"/* // */null"sv, u8"null"sv),         // single-line opener in multi-line
                     std::make_tuple(u8"// /* \nnull"sv, u8"null"sv),         // multi-line opener in single-line
                     std::make_tuple(u8"/* /* */null"sv, u8"null"sv),         // comments do not nest
@@ -138,7 +138,7 @@ INSTANTIATE_TEST_SUITE_P(
                     std::make_tuple(u8"null /* x"sv, error::expected_token),            // ends in the body
                     std::make_tuple(u8"null /* x *"sv, error::expected_token),          // ends after an asterisk
                     std::make_tuple(u8"null /* x \r"sv, error::expected_token),         // ends after a CR
-                    std::make_tuple(u8"null /*/"sv, error::expected_token),             // "/*/" is not a comment
+                    std::make_tuple(u8"null /*/"sv, error::expected_token),             // slash after opener
                     std::make_tuple(u8"/**/"sv, error::expected_token),                 // a comment is not a value
                     std::make_tuple(u8"null /* x */ 1"sv, error::unexpected_extra_input),
                     std::make_tuple(u8"[1 /**/ 2]"sv, error::expected_array_member)));

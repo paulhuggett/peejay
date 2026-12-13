@@ -68,7 +68,7 @@ enum class state : std::uint8_t {
   whitespace_comment_start,
   /// Consuming the body of a single-line (`//`) comment. Used only if comments are enabled.
   whitespace_single_line_comment,
-  /// Consuming the body of a multi-line (`/* ... */`) comment. Used only if comments are enabled.
+  /// Consuming the body of a multi-line (C-style block) comment. Used only if comments are enabled.
   whitespace_multi_line_comment,
   /// An asterisk has been consumed within a multi-line comment: a slash ends the comment. Used only if comments are
   /// enabled.
