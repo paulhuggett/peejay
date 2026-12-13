@@ -63,6 +63,19 @@ enum class state : std::uint8_t {
   whitespace_start = to_underlying(group::whitespace),
   /// Handles the LF part of a Windows-style CR/LF pair
   whitespace_crlf,
+  /// A slash has been consumed: expecting a second slash or an asterisk to begin a comment. Used only if comments
+  /// are enabled.
+  whitespace_comment_start,
+  /// Consuming the body of a single-line (`//`) comment. Used only if comments are enabled.
+  whitespace_single_line_comment,
+  /// Consuming the body of a multi-line (C-style block) comment. Used only if comments are enabled.
+  whitespace_multi_line_comment,
+  /// An asterisk has been consumed within a multi-line comment: a slash ends the comment. Used only if comments are
+  /// enabled.
+  whitespace_multi_line_comment_star,
+  /// Handles the LF part of a Windows-style CR/LF pair within a multi-line comment. Used only if comments are
+  /// enabled.
+  whitespace_multi_line_comment_crlf,
 
   /// Expecting the end of the input (or trailing whitespace).
   eof_start = to_underlying(group::eof),

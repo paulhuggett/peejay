@@ -16,8 +16,13 @@ Documents
 * Whitespace is space, horizontal tab, line feed, and carriage return. Nothing else
   counts as whitespace.
 * A UTF-8 byte-order mark is not accepted.
-* Comments, trailing commas, single-quoted strings, unquoted keys, ``NaN``, and
-  ``Infinity`` are not accepted.
+* Trailing commas, single-quoted strings, unquoted keys, ``NaN``, and ``Infinity``
+  are not accepted.
+* Comments are not accepted unless the policy's ``comments`` member is ``true``. Then,
+  as in JSON-C, ``//`` starts a comment that runs to the end of the line, and ``/*``
+  starts one that runs to the next ``*/``. Comments do not nest. A comment can appear
+  wherever whitespace can, and counts as whitespace. See
+  :ref:`comments <policy-comments>`.
 
 Encoding
 --------

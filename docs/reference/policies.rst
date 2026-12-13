@@ -41,6 +41,9 @@ normally ``static constexpr`` data members.
    * - ``max_significant_digits``
      - unsigned integral (optional)
      - The number of significant digits of a number that the parser keeps.
+   * - ``comments``
+     - ``bool`` (optional)
+     - Whether the parser accepts ``//`` and ``/* */`` comments.
 
 ``default_policies``
 --------------------
@@ -51,6 +54,7 @@ normally ``static constexpr`` data members.
      static constexpr std::size_t max_length = 64;
      static constexpr std::size_t max_stack_depth = 8;
      static constexpr bool pos_tracking = true;
+     static constexpr bool comments = false;
      using float_type = double;
      using integer_type = int;
    };
@@ -128,3 +132,19 @@ the parser reports :cpp:enumerator:`peejay::error::number_out_of_range` rather t
 risk an incorrect result. If your input contains numbers with very long significands,
 raise ``max_significant_digits``. Each extra digit makes the parser slightly larger.
 Values below the default have no effect.
+
+.. _policy-comments:
+
+``comments``
+^^^^^^^^^^^^
+
+Optional. When ``true``, the parser accepts JSON-C style comments wherever whitespace
+is allowed: ``//`` to the end of the line, and ``/* ... */``, which may span several
+lines. Comments do not nest. Line endings inside a comment are counted when
+``pos_tracking`` is enabled. Input that ends inside a ``/* ... */`` comment, and a
+``/`` that is not followed by ``/`` or ``*``, cause
+:cpp:enumerator:`peejay::error::expected_token`.
+
+When ``false``, or when the policy has no ``comments`` member, comments are errors,
+as standard JSON requires, and the code that recognizes them is not compiled: the
+parser's machine code is identical to that of one built without the option.

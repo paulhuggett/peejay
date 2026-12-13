@@ -62,6 +62,11 @@ Choosing values
    Optional. The number of significant digits of a number that the parser keeps. You
    rarely need to set this: see :ref:`max_significant_digits <max-significant-digits>`.
 
+``comments``
+   Set to ``true`` to accept ``//`` and ``/* ... */`` comments, as in JSON-C. They are
+   off by default, and when they are off, they add nothing to the parser. See
+   :ref:`comments <policy-comments>`.
+
 :doc:`../reference/policies` describes each member precisely.
 
 .. tip::
