@@ -259,6 +259,89 @@ TEST(ArrayVec, At) {
 }
 
 // NOLINTNEXTLINE
+TEST(ArrayVec, FrontConst) {
+  arrayvec<int, 8> const a{3, 5};
+  EXPECT_EQ(a.front(), 3);
+}
+
+// NOLINTNEXTLINE
+TEST(ArrayVec, AtConst) {
+  arrayvec<int, 1> const a{3};
+  EXPECT_EQ(a.at(0), 3);
+  // NOLINTNEXTLINE
+  EXPECT_THROW((void)a.at(1), std::out_of_range);
+}
+
+// These tests use std::string because it is not trivially copyable and constructing one may throw.
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringCtorCount) {
+  arrayvec<std::string, 4> const a(2U, "a");
+  EXPECT_THAT(a, ElementsAre("a", "a"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringCtorCopy) {
+  arrayvec<std::string, 4> const a{"a", "b"};
+  arrayvec<std::string, 4> const b{a};
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+  EXPECT_THAT(b, ElementsAre("a", "b"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringAssignCopySmallToLarge) {
+  arrayvec<std::string, 4> const a{"a"};
+  arrayvec<std::string, 4> b{"b", "c", "d"};
+  b = a;
+  EXPECT_THAT(a, ElementsAre("a"));
+  EXPECT_THAT(b, ElementsAre("a"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringAssignCopyLargeToSmall) {
+  arrayvec<std::string, 4> const a{"a", "b", "c"};
+  arrayvec<std::string, 4> b{"d"};
+  b = a;
+  EXPECT_THAT(a, ElementsAre("a", "b", "c"));
+  EXPECT_THAT(b, ElementsAre("a", "b", "c"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringAssignCopySelf) {
+  arrayvec<std::string, 4> a{"a", "b"};
+  auto const& alias = a;
+  a = alias;
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+}
+// Call the assignment operators that accept a container of a different capacity.
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringAssignTemplateSelf) {
+  arrayvec<std::string, 4> a{"a", "b"};
+  auto& alias = a;
+  a.operator= <4>(std::as_const(alias));
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+  a.operator= <4>(std::move(alias));
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringInsertInitializerList) {
+  arrayvec<std::string, 4> a{"a", "d"};
+  auto const pos = a.insert(a.begin() + 1, {"b", "c"});
+  EXPECT_EQ(pos, a.begin() + 1);
+  EXPECT_THAT(a, ElementsAre("a", "b", "c", "d"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringInsertCopyAtEnd) {
+  std::string const value{"b"};
+  arrayvec<std::string, 4> a{"a"};
+  auto const pos = a.insert(a.end(), value);
+  EXPECT_EQ(pos, a.begin() + 1);
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, StringEmplaceAtEnd) {
+  arrayvec<std::string, 4> a{"a"};
+  auto const pos = a.emplace(a.end(), "b");
+  EXPECT_EQ(pos, a.begin() + 1);
+  EXPECT_THAT(a, ElementsAre("a", "b"));
+}
+
+// NOLINTNEXTLINE
 TEST(ArrayVec, SizeAfterResizeSmaller) {
   arrayvec<int, 8> b(std::size_t{8}, int{});
   b.resize(5);
@@ -1195,6 +1278,43 @@ private:
     ++operations;
   }
 };
+
+// Verify that the constructors destroy the elements that they have created if a later one throws.
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorCountEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 2;
+  using container = arrayvec<member, 4>;
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(3U), member::exception);
+  EXPECT_EQ(member::operations, 2U);
+  EXPECT_EQ(member::instances, 0U);
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorFirstLastEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 2;
+  using container = arrayvec<member, 4>;
+  std::array<int, 3> const src{{1, 2, 3}};
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(src.begin(), src.end()), member::exception);
+  EXPECT_EQ(member::operations, 2U);
+  EXPECT_EQ(member::instances, 0U);
+}
+// The first element throws, so there is nothing to destroy.
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorFirstLastFirstElementEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 0;
+  using container = arrayvec<member, 4>;
+  std::array<int, 1> const src{{1}};
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(src.begin(), src.end()), member::exception);
+  EXPECT_EQ(member::instances, 0U);
+}
 
 // Verify the strong exception guarantee provided by arrayvec::rezize().
 // NOLINTNEXTLINE

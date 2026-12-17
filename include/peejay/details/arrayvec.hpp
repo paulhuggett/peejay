@@ -39,6 +39,7 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdlib>
 #include <initializer_list>
 #include <limits>
 #include <stdexcept>
@@ -61,6 +62,36 @@ template <typename T> class avbase {
 protected:
   /// An iterator over the container's elements.
   using pbi = pointer_based_iterator<T>;
+
+  /// Destroys the elements that an operation has appended to the container unless release() is called. This undoes
+  /// the operation if constructing one of the elements throws. An RAII type is used, rather than try/catch, so that
+  /// the code can be compiled with exceptions disabled.
+  ///
+  /// \tparam SizeType  The type of the array-vector size value.
+  template <std::integral SizeType> class rollback {
+  public:
+    /// \param begin  The start of the array data.
+    /// \param size  The container's size, which the operation must increase as it constructs each element. A rollback
+    ///   restores the value that it has now.
+    rollback(pbi const begin, SizeType* const size) noexcept : begin_{begin}, size_{size}, original_size_{*size} {}
+    rollback(rollback const&) = delete;
+    rollback(rollback&&) = delete;
+    ~rollback() noexcept {
+      if (size_ != nullptr) {
+        avbase::clear(size_, begin_ + original_size_, begin_ + *size_);
+      }
+    }
+    rollback& operator=(rollback const&) = delete;
+    rollback& operator=(rollback&&) = delete;
+
+    /// Keeps the new elements. Called once the operation has succeeded.
+    void release() noexcept { size_ = nullptr; }
+
+  private:
+    pbi begin_;
+    SizeType* size_;
+    SizeType original_size_;
+  };
 
   /// Constructs the elements of the container from the range [\p first, \p last). If an exception is thrown,
   /// any elements that have been constructed are destroyed.
@@ -212,8 +243,14 @@ protected:
   template <std::integral SizeType, typename... Args>
   static pbi emplace(pbi end, SizeType *size, pbi pos, Args &&...args);
 
-  /// Throws std::out_of_range.
-  [[noreturn]] static void raise_out_of_range() { throw std::out_of_range{"peejay arrayvec"}; }
+  /// Throws std::out_of_range or, if exceptions are disabled, calls std::abort().
+  [[noreturn]] static void raise_out_of_range() {
+#ifdef __cpp_exceptions
+    throw std::out_of_range{"peejay arrayvec"};
+#else
+    std::abort();
+#endif
+  }
 };
 
 // init
@@ -234,12 +271,9 @@ void avbase<T>::init(pbi begin, SizeType* const size, [[maybe_unused]] std::size
   if constexpr (std::is_nothrow_constructible_v<T, decltype(*first)>) {
     std::for_each(first, last, construct);
   } else {
-    try {
-      std::for_each(first, last, construct);
-    } catch (...) {
-      avbase<T>::clear(size, begin, begin + *size);
-      throw;
-    }
+    rollback<SizeType> undo{begin, size};
+    std::for_each(first, last, construct);
+    undo.release();
   }
 }
 
@@ -255,16 +289,12 @@ void avbase<T>::init(pbi begin, SizeType* const size, SizeType count,
   if constexpr (std::is_nothrow_constructible_v<T, Args const&...>) {
     std::for_each(begin, begin + count, construct);
   } else {
-    try {
-      for (auto it = begin, end = begin + count; it != end; ++it) {
-        std::construct_at(std::to_address(it), args...);
-        ++(*size);
-      }
-    } catch (...) {
-      avbase<T>::clear(size, begin, begin + *size);
-      assert(*size == 0);
-      throw;
+    rollback<SizeType> undo{begin, size};
+    for (auto it = begin, end = begin + count; it != end; ++it) {
+      std::construct_at(std::to_address(it), args...);
+      ++(*size);
     }
+    undo.release();
   }
 }
 
@@ -345,14 +375,11 @@ void avbase<T>::resize(pbi const begin, SizeType* const size, std::size_t const 
   if constexpr (std::is_nothrow_constructible_v<T, Args const&...>) {
     construct();
   } else {
-    try {
-      construct();
-    } catch (...) {
-      // strong exception guarantee means removing any objects that we
-      // constructed.
-      avbase::clear(size, end, it);
-      throw;
-    }
+    // strong exception guarantee means removing any objects that we
+    // constructed.
+    rollback<SizeType> undo{begin, size};
+    construct();
+    undo.release();
   }
 }
 
@@ -805,7 +832,8 @@ public:
   ///   with bounds checking.
   ///
   /// If pos is not within the range of the container, an exception of type
-  /// std::out_of_range is thrown.
+  /// std::out_of_range is thrown. If the code is compiled with exceptions
+  /// disabled, std::abort() is called instead.
   ///
   /// \param pos  Position of the element to return.
   /// \returns  A reference to the requested element.
@@ -814,7 +842,8 @@ public:
   ///   with bounds checking.
   ///
   /// If pos is not within the range of the container, an exception of type
-  /// std::out_of_range is thrown.
+  /// std::out_of_range is thrown. If the code is compiled with exceptions
+  /// disabled, std::abort() is called instead.
   ///
   /// \param pos  Position of the element to return.
   /// \returns  A reference to the requested element.

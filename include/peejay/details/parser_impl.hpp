@@ -34,6 +34,10 @@
 #ifndef PEEJAY_DETAILS_PARSER_IMPL_HPP
 #define PEEJAY_DETAILS_PARSER_IMPL_HPP
 
+#ifndef PEEJAY_PARSER_HPP
+#error "This file must be #included _after_ parser.hpp"
+#endif
+
 #include "peejay/error.hpp"
 
 namespace peejay {
