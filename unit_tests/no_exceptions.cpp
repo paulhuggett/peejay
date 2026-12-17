@@ -32,6 +32,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "peejay/dom.hpp"
@@ -84,6 +85,25 @@ bool check_rules() {
   return !p.has_error() && out == strings{"a", "b"};
 }
 
+/// A string that has no default constructor.
+struct immutable_string {
+  explicit immutable_string(std::string&& s) : value{std::move(s)} {}
+  std::string const value;
+};
+
+bool check_draft_rules() {
+  using policies = peejay::default_policies;
+  using strings = std::vector<immutable_string>;
+  strings out;
+  peejay::rules::context<policies,
+                         peejay::rules::homogeneous_array_rule<
+                             policies, strings, peejay::rules::string_rule<policies, std::string>, 0, std::string>>
+      ctx{&out};
+  auto p = ctx.make_parser();
+  p.input(input).eof();
+  return !p.has_error() && out.size() == 2U && out[0].value == "a" && out[1].value == "b";
+}
+
 bool check_arrayvec() {
   std::vector<std::string> const src{"a", "b"};
   peejay::arrayvec<std::string, 4> from_range(src.begin(), src.end());
@@ -109,7 +129,7 @@ void check_at_aborts() {
 }  // end anonymous namespace
 
 int main() {
-  if (!check_null() || !check_writer() || !check_dom() || !check_rules() || !check_arrayvec()) {
+  if (!check_null() || !check_writer() || !check_dom() || !check_rules() || !check_draft_rules() || !check_arrayvec()) {
     std::cerr << "A check failed\n";
     return EXIT_FAILURE;
   }
