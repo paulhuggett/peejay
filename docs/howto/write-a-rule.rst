@@ -37,13 +37,15 @@ Define ``name()`` and ``value_type``
    in. A rule needs ``value_type``, and a constructor that takes a ``value_type*``, to be
    the root of a context or one of an object rule's ``UserRules``.
 
-Hold pointers, not values
-   A rule must be trivially destructible, because it is discarded without running its
-   destructor. Store a pointer to the object that the rule fills in, as both rules here do.
+Hold a pointer to the result
+   Store a pointer to the object that the rule fills in, as both rules here do. A rule can
+   also own objects that it needs while it is working: its destructor runs when it leaves
+   the stack.
 
 Pop the rule when its value is complete
    ``this->pop(ctx)`` removes the rule from the stack and returns success, so the next
-   event goes to the rule underneath. Don't use the rule after popping it.
+   event goes to the rule underneath. It also destroys the rule, so don't use any of the
+   rule's members after popping it.
 
 Push a rule to parse a nested value
    ``point_rule`` doesn't parse the numbers itself. In ``element()``, which is called
@@ -104,7 +106,7 @@ Tidy up after a failed parse
 ----------------------------
 
 If the parse fails while your rule is on the stack, the rule's ``abandon()`` function is
-called before the rule is discarded. Its argument is ``true`` if a rule that this rule
+called before the rule is destroyed. Its argument is ``true`` if a rule that this rule
 pushed was also still active. ``homogeneous_array_rule`` uses it to remove the element
 that it was parsing. If your rule builds a value in stages, override ``abandon()`` to
 remove a partial value.

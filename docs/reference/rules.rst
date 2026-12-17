@@ -121,7 +121,7 @@ A rule writes each value as soon as it is parsed. There is no separate result: a
 
    Puts the context back into the state of a newly constructed one, so that it can parse
    another document. Any rules still on the stack are abandoned (see
-   :ref:`reference/rules:when a parse fails`) and discarded. Then a new ``Root`` is
+   :ref:`reference/rules:when a parse fails`) and destroyed. Then a new ``Root`` is
    constructed on the stack from ``args``, as the constructor does. You can pass a
    pointer to a different object to receive the next document.
 
@@ -150,6 +150,9 @@ document, call ``reset()``, or use a new context.
 
 A context holds its stack inside itself, so it never allocates memory. It cannot be
 copied or moved.
+
+If a context is destroyed before ``eof()`` has ended the parse, the rules on its stack are
+destroyed but not abandoned. The objects you supplied may then hold a partly built value.
 
 ``context_base`` and ``backend``
 --------------------------------
@@ -236,7 +239,8 @@ Other virtual functions
    Called at the end of a parse that leaves this rule on the stack: the parse failed, or
    the input ended before the rule's value was complete. ``child_active`` is ``true`` if a
    rule that this rule pushed was also still on the stack, so the value it was parsing is
-   incomplete. Override it to remove a partly built value. The default does nothing.
+   incomplete. Any such rule has already been destroyed. Override ``abandon()`` to remove a
+   partly built value. The default does nothing. The rule is destroyed after this call.
 
 Protected members
 ^^^^^^^^^^^^^^^^^
@@ -253,17 +257,19 @@ Protected members
    the next value in ``*value``.
 
 ``std::error_code pop(context_base<Policies>* context) noexcept``
-   Removes this rule, which must be at the top of the stack. Its storage may be reused by
-   the next push, so don't use the rule after this call.
+   Removes this rule, which must be at the top of the stack, and destroys it. Don't use
+   the rule or any of its members after this call.
 
    *Returns:* success, so that a handler can end with ``return this->pop(context);``.
 
 Requirements
 ^^^^^^^^^^^^
 
-A rule is constructed in place on the stack and discarded without running its destructor.
-So a rule must be **trivially destructible**: it should hold pointers to the objects that
-it fills in, not the objects themselves. Rules can't be copied or assigned.
+A rule is constructed in place on the stack. Its destructor, which is virtual, runs when
+the rule is popped, when the parse ends or the context is reset, or when the context is
+destroyed. So a rule can own objects, such as a ``std::string``, as well as hold pointers to
+the objects that it fills in. Its destructor must not throw. Rules can't be copied or
+assigned.
 
 To be used as the root of a context, or as one of an ``object_rule``\ 's ``UserRules``, a
 rule must have a member type ``value_type``. A ``UserRules`` rule must also be
@@ -635,7 +641,8 @@ document. The rules leave them in a valid state:
 * A ``homogeneous_array_rule`` removes the element that it was parsing. Its container holds
   only complete elements.
 * Any rule still on the stack when the parse ends has its ``abandon()`` function called,
-  from the top of the stack down. Override it in your own rules to tidy up.
+  from the top of the stack down. Override it in your own rules to tidy up. Each rule is
+  destroyed before ``abandon()`` is called for the rule that pushed it.
 
 Errors
 ------

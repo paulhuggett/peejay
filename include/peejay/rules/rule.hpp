@@ -41,8 +41,9 @@
 /// expect produces one of the peejay::rules::error values, which stops the parse.
 ///
 /// A parse does not allocate. The stack is a buffer inside the context, and each rule occupies only as many bytes as
-/// it needs. Each rule declares the rules that it may push in its member type `children`, and the context uses these
-/// to compute the size of the buffer at compile time:
+/// it needs. A rule is destroyed when it is popped or when the stack is unwound. Each rule declares the rules that it
+/// may push in its member type `children`, and the context uses these to compute the size of the buffer at compile
+/// time:
 ///
 /// - If no rule can be reached from itself, the buffer holds exactly the most bytes that can be in use at once, so the
 ///   stack cannot overflow.
@@ -187,25 +188,28 @@ protected:
   /// \param first  The start of the buffer which holds the stack.
   /// \param last  The end of the buffer which holds the stack.
   constexpr context_base(std::byte* const first, std::byte* const last) noexcept : sp_{first}, end_{last} {}
-  /// A context is destroyed only by the class which derives from this one.
-  ~context_base() noexcept = default;
+  /// Destroys any rules that remain on the stack. They are not abandoned, so the objects to which they write are not
+  /// accessed unless by a rule's own destructor. A context is destroyed only by the class which derives from this one.
+  ~context_base() noexcept;
 
   /// Creates an instance of type T at the top of the stack.
   ///
-  /// \tparam T  The type of the new rule. Rules are discarded without running their destructors, so it must be
-  ///   trivially destructible.
+  /// \tparam T  The type of the new rule.
   /// \tparam Args  The types of the arguments for the constructor of type T.
   /// \param args  The arguments to be passed to the constructor of the new instance of type T.
   /// \returns peejay::error::nesting_too_deep if there is insufficient space, otherwise success.
   template <typename T, typename... Args>
-    requires std::derived_from<T, rule<Policies>> && std::is_trivially_destructible_v<T>
+    requires std::derived_from<T, rule<Policies>>
   std::error_code emplace(Args&&... args);
-  /// Abandons and discards every rule on the stack, starting at the top, leaving it empty.
+  /// Abandons and destroys every rule on the stack, starting at the top, leaving it empty. Each rule is destroyed
+  /// before the rule that pushed it is abandoned.
   void unwind() noexcept;
 
 private:
   /// \returns The rule at the top of the stack, or nullptr if the stack is empty.
   [[nodiscard]] constexpr rule<policies>* top() const noexcept { return top_; }
+  /// Destroys the rule at the top of the stack, which must not be empty, and releases its storage.
+  void destroy_top() noexcept;
 
   /// The rule at the top of the stack, or nullptr if the stack is empty.
   rule<policies>* top_ = nullptr;
@@ -282,6 +286,8 @@ public:
   /// A rule is held in place on the parse stack, so it cannot be assigned.
   /// \returns *this.
   rule& operator=(rule const&) = delete;
+  /// A rule is destroyed by the context when it is popped or when the stack is unwound.
+  constexpr virtual ~rule() noexcept = default;
 
   /// \returns The name of this rule, used for logging.
   virtual char const* name() const noexcept = 0;
@@ -377,7 +383,7 @@ public:
   }
 
   /// Called at the end of the parse if this rule is still on the stack: the parse failed or the input ended before
-  /// the rule's production was complete. The rule is then discarded. This gives the rule an opportunity to remove a
+  /// the rule's production was complete. The rule is then destroyed. This gives the rule an opportunity to remove a
   /// partially constructed value. The default does nothing.
   /// \param child_active  True if a rule pushed by this one was also still on the stack, so the value that it was
   ///   parsing is incomplete.
@@ -386,8 +392,6 @@ public:
 protected:
   /// Rules are created by subclasses.
   constexpr rule() noexcept = default;
-  /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  constexpr ~rule() noexcept = default;
 
   /// Creates an instance of type T and pushes it onto the parse stack. The new instance's constructor is passed
   /// \p args.
@@ -420,16 +424,15 @@ protected:
   }
 
   /// Removes this rule, which must be at the top of the parse stack, and returns "no-error". This member function is
-  /// usually called to signal the end of the current grammar rule. The rule must not be used after this call because
-  /// its storage may be reused by the next push.
+  /// usually called to signal the end of the current grammar rule. It destroys the rule, so neither the rule nor its
+  /// members may be used after this call.
   ///
   /// \param context  The parse context.
   /// \returns Success.
   std::error_code pop(context_base<policies>* const context) noexcept {
     assert(context->top() == this);
     this->log_top(false);
-    context->sp_ = frame_;
-    context->top_ = previous_;
+    context->destroy_top();  // Destroys *this.
     return {};
   }
 
@@ -446,7 +449,7 @@ private:
 
 template <policies Policies>
 template <typename T, typename... Args>
-  requires std::derived_from<T, rule<Policies>> && std::is_trivially_destructible_v<T>
+  requires std::derived_from<T, rule<Policies>>
 std::error_code context_base<Policies>::emplace(Args&&... args) {
   void* where = sp_;
   if (auto space = static_cast<std::size_t>(end_ - sp_); std::align(alignof(T), sizeof(T), where, space) == nullptr) {
@@ -461,13 +464,27 @@ std::error_code context_base<Policies>::emplace(Args&&... args) {
   return {};
 }
 
-template <policies Policies> void context_base<Policies>::unwind() noexcept {
-  for (auto* r = top_; r != nullptr; r = r->previous_) {
-    // Each rule other than the top one was the rule that pushed the one above it.
-    r->abandon(r != top_);
-    sp_ = r->frame_;
+template <policies Policies> context_base<Policies>::~context_base() noexcept {
+  while (top_ != nullptr) {
+    this->destroy_top();
   }
-  top_ = nullptr;
+}
+
+template <policies Policies> void context_base<Policies>::destroy_top() noexcept {
+  assert(top_ != nullptr && "the stack must not be empty");
+  auto* const previous = top_->previous_;
+  auto* const frame = top_->frame_;
+  top_->~rule();
+  top_ = previous;
+  sp_ = frame;
+}
+
+template <policies Policies> void context_base<Policies>::unwind() noexcept {
+  // Each rule other than the first to be abandoned was the rule that pushed the one before it.
+  for (bool child_active = false; top_ != nullptr; child_active = true) {
+    top_->abandon(child_active);
+    this->destroy_top();
+  }
 }
 
 /// Implements the backend interface required by the JSON parser. Each member function
@@ -653,7 +670,7 @@ public:
   }
 
   /// Restores the context to the state of a newly constructed one, so that it can parse another document. Any rules
-  /// on the stack are abandoned (see rule::abandon()) and discarded, then a new instance of \p Root is placed on the
+  /// on the stack are abandoned (see rule::abandon()) and destroyed, then a new instance of \p Root is placed on the
   /// stack. A parser made from the context before the reset should be reset as well (see parser::reset()), or
   /// replaced by a new one from make_parser().
   ///
