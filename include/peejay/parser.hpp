@@ -31,8 +31,8 @@
 //===----------------------------------------------------------------------===//
 /// \file parser.hpp
 /// \brief Provides peejay::parser, the PJ JSON parser.
-#ifndef PEEJAY_DETAILS_PARSER_HPP
-#define PEEJAY_DETAILS_PARSER_HPP
+#ifndef PEEJAY_PARSER_HPP
+#define PEEJAY_PARSER_HPP
 
 #include <array>
 #include <cassert>
@@ -679,4 +679,4 @@ template <backend Backend> decltype(auto) make_parser(Backend &&backend) {
 #include "peejay/matchers/token.hpp"
 #include "peejay/matchers/whitespace.hpp"
 
-#endif  // PEEJAY_DETAILS_PARSER_HPP
+#endif  // PEEJAY_PARSER_HPP
