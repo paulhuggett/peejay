@@ -1196,6 +1196,43 @@ private:
   }
 };
 
+// Verify that the constructors destroy the elements that they have created if a later one throws.
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorCountEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 2;
+  using container = arrayvec<member, 4>;
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(3U), member::exception);
+  EXPECT_EQ(member::operations, 2U);
+  EXPECT_EQ(member::instances, 0U);
+}
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorFirstLastEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 2;
+  using container = arrayvec<member, 4>;
+  std::array<int, 3> const src{{1, 2, 3}};
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(src.begin(), src.end()), member::exception);
+  EXPECT_EQ(member::operations, 2U);
+  EXPECT_EQ(member::instances, 0U);
+}
+// The first element throws, so there is nothing to destroy.
+// NOLINTNEXTLINE
+TEST(ArrayVec, CtorFirstLastFirstElementEx) {
+  member::instances = 0;
+  member::operations = 0;
+  member::throw_number = 0;
+  using container = arrayvec<member, 4>;
+  std::array<int, 1> const src{{1}};
+  // NOLINTNEXTLINE
+  EXPECT_THROW(container(src.begin(), src.end()), member::exception);
+  EXPECT_EQ(member::instances, 0U);
+}
+
 // Verify the strong exception guarantee provided by arrayvec::rezize().
 // NOLINTNEXTLINE
 TEST(ArrayVec, ResizeCountEx) {
