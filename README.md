@@ -15,7 +15,7 @@ JSON Parser for C++
 
 ## Introduction
 
-Peejay (PJ, from the English pronunciation of **P**arse **J**SON) is a header-only C++ library that provides a state-machine-driven JSON parser with the following characteristics:
+Peejay (P.J.: **P**arse **J**SON) is a header-only C++ library that provides a state-machine-driven JSON parser with the following characteristics:
 
 - C++20 or later language standard requirement
 - A push parser: feed the parser a byte, an entire document, or anything in between
