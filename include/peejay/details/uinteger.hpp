@@ -37,6 +37,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <concepts>
 #include <type_traits>
 
 namespace peejay {
