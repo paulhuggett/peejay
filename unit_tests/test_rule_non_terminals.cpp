@@ -1767,7 +1767,13 @@ public:
   logging_rule(value_type* const log, std::string label) : log_{log}, label_{std::move(label)} {}
   logging_rule(logging_rule const&) = delete;
   logging_rule(logging_rule&&) noexcept = delete;
-  ~logging_rule() noexcept override { log_->push_back("destroy " + label_); }
+  ~logging_rule() noexcept override {
+    try {
+      log_->push_back("destroy " + label_);
+    } catch (...) {
+      // silently discard the exception.
+    }
+  }
 
   logging_rule& operator=(logging_rule const&) = delete;
   logging_rule& operator=(logging_rule&&) noexcept = delete;
