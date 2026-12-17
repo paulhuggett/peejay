@@ -42,6 +42,7 @@
 
 // Standard library
 #include <array>
+#include <concepts>
 #include <cstdint>
 #include <deque>
 #include <iostream>
@@ -1030,6 +1031,254 @@ TEST(HomogeneousArrayRule, ArrayvecSmallerThanMaxElements) {
   EXPECT_EQ(v, (uint_arrayvec{80, 8080}));
 }
 
+//-MARK: homogeneous_array_rule with drafts
+
+// A class with no default constructor and whose value cannot be changed. Its constructor rejects the value 13.
+class immutable_int {
+public:
+  explicit immutable_int(int const v) : value{v} {
+    if (v == 13) {
+      throw std::runtime_error{"unlucky"};
+    }
+  }
+  friend bool operator==(immutable_int const&, immutable_int const&) = default;
+
+  int const value;
+};
+static_assert(!std::default_initializable<immutable_int>);
+
+// A class which can be constructed only from an rvalue string.
+class immutable_string {
+public:
+  explicit immutable_string(std::string&& v) : value{std::move(v)} {}
+  explicit immutable_string(std::string const&) = delete;
+
+  std::string const value;
+};
+
+// A class which is constructed from a point.
+class immutable_point {
+public:
+  explicit immutable_point(point const& p) : x{p.x}, y{p.y} {}
+
+  policies::integer_type const x;
+  policies::integer_type const y;
+};
+
+using immutable_ints = std::vector<immutable_int>;
+template <typename Container, std::size_t MaxElements = 0>
+using int_draft_rule =
+    peejay::rules::homogeneous_array_rule<policies, Container, peejay::rules::integer_rule<policies, int>, MaxElements,
+                                          int>;
+using immutable_ints_rule = int_draft_rule<immutable_ints>;
+using immutable_points_rule =
+    peejay::rules::homogeneous_array_rule<policies, std::vector<immutable_point>, point_rule<2>, 0, point>;
+
+static_assert(peejay::rules::draft_container<immutable_ints, int>);
+static_assert(!peejay::rules::draft_container<immutable_ints, std::string>, "no conversion from the draft");
+static_assert(!peejay::rules::draft_container<std::vector<int>, immutable_int>, "draft has no default constructor");
+static_assert(!peejay::rules::draft_container<std::array<int, 2>, short>, "no emplace_back()");
+static_assert(peejay::rules::array_container<std::vector<int>, int>);
+static_assert(peejay::rules::array_container<immutable_ints, int>);
+static_assert(!peejay::rules::array_container<std::array<int, 2>, int>, "no emplace_back()");
+static_assert(sizeof(uint_vector_rule) == sizeof(uint_rule), "no space is used for a draft unless there is one");
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, Empty) {
+  immutable_ints v{immutable_int{9}};
+  EXPECT_FALSE(parse<immutable_ints_rule>(u8"[]"sv, &v));
+  EXPECT_TRUE(v.empty());
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, OneElement) {
+  immutable_ints v;
+  EXPECT_FALSE(parse<immutable_ints_rule>(u8"[1]"sv, &v));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ReplacesContents) {
+  immutable_ints v{immutable_int{9}};
+  EXPECT_FALSE(parse<immutable_ints_rule>(u8"[1,2,3]"sv, &v));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}, immutable_int{2}, immutable_int{3}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, Strings) {
+  using rule = peejay::rules::homogeneous_array_rule<policies, std::list<immutable_string>,
+                                                     peejay::rules::string_rule<policies, std::string>, 0, std::string>;
+  std::list<immutable_string> v;
+  EXPECT_FALSE(parse<rule>(u8R"(["a","a string which is too long for the small string optimization"])"sv, &v));
+  ASSERT_EQ(v.size(), 2U);
+  EXPECT_EQ(v.front().value, "a");
+  EXPECT_EQ(v.back().value, "a string which is too long for the small string optimization");
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, Objects) {
+  std::vector<immutable_point> v;
+  EXPECT_FALSE(parse<immutable_points_rule>(u8R"([{"x":1,"y":2},{"y":4,"x":3}])"sv, &v));
+  ASSERT_EQ(v.size(), 2U);
+  EXPECT_EQ(v[0].x, 1);
+  EXPECT_EQ(v[0].y, 2);
+  EXPECT_EQ(v[1].x, 3);
+  EXPECT_EQ(v[1].y, 4);
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, IncompleteObjectOmitted) {
+  std::vector<immutable_point> v;
+  EXPECT_EQ(parse<immutable_points_rule>(u8R"([{"x":1,"y":2},{"x":3}])"sv, &v),
+            make_error_code(error::incomplete_object));
+  ASSERT_EQ(v.size(), 1U);
+  EXPECT_EQ(v[0].x, 1);
+  EXPECT_EQ(v[0].y, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ErrorAfterCompleteElement) {
+  immutable_ints v;
+  EXPECT_EQ(parse<immutable_ints_rule>(u8"[1,2 3"sv, &v), make_error_code(peejay::error::expected_array_member));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}, immutable_int{2}})) << "the complete element is kept";
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, MaxElementsFull) {
+  immutable_ints v;
+  EXPECT_FALSE((parse<int_draft_rule<immutable_ints, 2>>(u8"[1,2]"sv, &v)));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}, immutable_int{2}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, TooManyElements) {
+  immutable_ints v;
+  EXPECT_EQ((parse<int_draft_rule<immutable_ints, 2>>(u8"[1,2,3]"sv, &v)),
+            make_error_code(error::too_many_array_elements));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}, immutable_int{2}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ArrayvecFull) {
+  peejay::arrayvec<immutable_int, 2> v;
+  EXPECT_FALSE((parse<int_draft_rule<peejay::arrayvec<immutable_int, 2>>>(u8"[1,2]"sv, &v)));
+  ASSERT_EQ(v.size(), 2U);
+  EXPECT_EQ(v[0].value, 1);
+  EXPECT_EQ(v[1].value, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ArrayvecTooManyElements) {
+  peejay::arrayvec<immutable_int, 2> v;
+  EXPECT_EQ((parse<int_draft_rule<peejay::arrayvec<immutable_int, 2>>>(u8"[1,2,3]"sv, &v)),
+            make_error_code(error::too_many_array_elements));
+  ASSERT_EQ(v.size(), 2U);
+  EXPECT_EQ(v[0].value, 1);
+  EXPECT_EQ(v[1].value, 2);
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ConstructorThrowsAtNextElement) {
+  immutable_ints v;
+  peejay::rules::context<policies, immutable_ints_rule> context{&v};
+  auto parser = context.make_parser();
+  EXPECT_THROW(parser.input(u8"[1,13,2]"sv), std::runtime_error);
+  parser.eof();
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ConstructorThrowsAtEndOfArray) {
+  immutable_ints v;
+  peejay::rules::context<policies, immutable_ints_rule> context{&v};
+  auto parser = context.make_parser();
+  EXPECT_THROW(parser.input(u8"[1,13]"sv), std::runtime_error);
+  parser.eof();
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ConstructorThrowsAfterError) {
+  immutable_ints v;
+  // The exception is ignored because the parse has already failed.
+  EXPECT_EQ(parse<immutable_ints_rule>(u8"[1,13 2"sv, &v), make_error_code(peejay::error::expected_array_member));
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}}));
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, ContextDestroyedWithoutEof) {
+  immutable_ints v;
+  {
+    peejay::rules::context<policies, immutable_ints_rule> context{&v};
+    context.make_parser().input(u8"[1,2 "sv);
+  }
+  EXPECT_EQ(v, (immutable_ints{immutable_int{1}})) << "the second element had not been appended";
+}
+
+// An object which may contain an array of objects of the same type.
+struct node {
+  int id = 0;
+  std::vector<node> children;
+};
+class node_rule;
+using nodes_rule = peejay::rules::homogeneous_array_rule<policies, std::vector<node>, node_rule>;
+class node_rule final : public peejay::rules::object_rule<policies, 1, 1, nodes_rule> {
+public:
+  using value_type = node;
+  explicit node_rule(node* const n) {
+    this->set_properties({{u8"id"sv, {&n->id}}}, {{u8"children"sv, {&n->children}}});
+  }
+};
+
+// The same as node, but with no default constructor. It is constructed from a draft.
+struct immutable_node_draft;
+class immutable_node {
+public:
+  explicit immutable_node(immutable_node_draft&& draft);
+
+  int id;
+  std::vector<immutable_node> children;
+};
+struct immutable_node_draft {
+  int id = 0;
+  std::vector<immutable_node> children;
+};
+immutable_node::immutable_node(immutable_node_draft&& draft) : id{draft.id}, children{std::move(draft.children)} {
+}
+
+class immutable_node_rule;
+using immutable_nodes_rule = peejay::rules::homogeneous_array_rule<policies, std::vector<immutable_node>,
+                                                                   immutable_node_rule, 0, immutable_node_draft>;
+class immutable_node_rule final : public peejay::rules::object_rule<policies, 1, 1, immutable_nodes_rule> {
+public:
+  using value_type = immutable_node_draft;
+  explicit immutable_node_rule(immutable_node_draft* const n) {
+    this->set_properties({{u8"id"sv, {&n->id}}}, {{u8"children"sv, {&n->children}}});
+  }
+};
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRule, RecursiveObjects) {
+  std::vector<node> v;
+  EXPECT_FALSE(parse<nodes_rule>(u8R"([{"id":1,"children":[{"id":2},{"id":3}]}])"sv, &v));
+  ASSERT_EQ(v.size(), 1U);
+  EXPECT_EQ(v[0].id, 1);
+  ASSERT_EQ(v[0].children.size(), 2U);
+  EXPECT_EQ(v[0].children[0].id, 2);
+  EXPECT_EQ(v[0].children[1].id, 3);
+}
+
+// NOLINTNEXTLINE
+TEST(HomogeneousArrayRuleDraft, RecursiveObjects) {
+  std::vector<immutable_node> v;
+  EXPECT_FALSE(parse<immutable_nodes_rule>(u8R"([{"id":1,"children":[{"id":2},{"id":3}]}])"sv, &v));
+  ASSERT_EQ(v.size(), 1U);
+  EXPECT_EQ(v[0].id, 1);
+  ASSERT_EQ(v[0].children.size(), 2U);
+  EXPECT_EQ(v[0].children[0].id, 2);
+  EXPECT_EQ(v[0].children[1].id, 3);
+}
+
 //-MARK: enum_rule
 
 // NOLINTNEXTLINE
@@ -1904,6 +2153,18 @@ TEST(RuleExceptions, ArrayElementRuleConstructor) {
   std::vector<int> v;
   EXPECT_THROW(parse<array_rule>(u8"[1]"sv, &v), std::runtime_error);
   // The element whose rule could not be constructed was removed.
+  EXPECT_TRUE(v.empty());
+}
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, DraftArrayElementRuleConstructor) {
+  using array_rule = peejay::rules::homogeneous_array_rule<policies, immutable_ints, throwing_element_rule, 0, int>;
+  immutable_ints v;
+  peejay::rules::context<policies, array_rule> context{&v};
+  auto parser = context.make_parser();
+  EXPECT_THROW(parser.input(u8"[1]"sv), std::runtime_error);
+  // Unwinding the stack must not append the draft whose rule could not be constructed.
+  context.reset(&v);
   EXPECT_TRUE(v.empty());
 }
 
