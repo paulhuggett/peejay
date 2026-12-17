@@ -94,13 +94,14 @@ bool check_arrayvec() {
 }
 
 /// Checks that arrayvec<>::at() calls std::abort() if the index is out of range. The program exits with success if it
-/// does, so this must be the last of the checks.
+/// does, so this must be the last of the checks. A handler for a signal raised by abort() may call std::exit(), which,
+/// unlike std::_Exit(), lets the coverage data be written.
 void check_at_aborts() {
 #ifdef _MSC_VER
   // Don't show a dialog box.
   _set_abort_behavior(0U, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
-  (void)std::signal(SIGABRT, [](int) { std::_Exit(EXIT_SUCCESS); });
+  (void)std::signal(SIGABRT, [](int) { std::exit(EXIT_SUCCESS); });
   peejay::arrayvec<int, 2> v{1};
   (void)v.at(1U);
 }
