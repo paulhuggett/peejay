@@ -109,7 +109,7 @@ public:
   ///                completed values are passed to its backend.
   /// \param c  The next UTF-8 code unit of the input.
   /// \returns true if \p c was consumed as part of the number, false if it ended the number or was an error.
-  PEEJAY_ALWAYS_INLINE bool consume(parser_type& parser, char8_t const c) noexcept {
+  PEEJAY_ALWAYS_INLINE bool consume(parser_type& parser, char8_t const c) {
     auto const current = parser.get_state();
     // Most characters are digits of the integer or fractional part: handle those without a call.
     if (acc_.append_digit(current, c)) {
@@ -155,7 +155,7 @@ private:
   /// error is reported instead. In every case the matcher is popped from the parser's stack.
   ///
   /// \param parser  The parser that owns this matcher. It receives any error, and its backend receives the value.
-  void post_result(parser_type& parser) const noexcept {
+  void post_result(parser_type& parser) const {
     if (!number_grammar::complete(parser.get_state())) {
       parser.set_error_and_pop(error::number_out_of_range);
       return;

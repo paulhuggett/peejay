@@ -2113,6 +2113,86 @@ TEST(RuleDestruction, ContextDestroyedWithoutEof) {
   EXPECT_EQ(log, (std::vector<std::string>{"destroy aa", "destroy a"}));
 }
 
+// An object_rule whose begin_object() throws.
+class throwing_begin_rule final : public peejay::rules::object_rule<policies, 0> {
+public:
+  using value_type = int;
+  explicit throwing_begin_rule(int*) {}
+  std::error_code begin_object(test_context_base* const) override { throw std::runtime_error{"begin_object"}; }
+};
+
+// An object_rule whose end_object() validates the complete object and throws if it is not acceptable.
+class throwing_end_rule final : public peejay::rules::object_rule<policies, 1> {
+  using inherited = peejay::rules::object_rule<policies, 1>;
+
+public:
+  using value_type = point;
+  explicit throwing_end_rule(point* const pt) : inherited{{u8"x"sv, {&pt->x}}}, point_{pt} {}
+  std::error_code end_object(test_context_base* const context) override {
+    if (point_->x < 0) {
+      throw std::range_error{"x must not be negative"};
+    }
+    return inherited::end_object(context);
+  }
+
+private:
+  point* point_;
+};
+
+// A rule for an array element whose constructor throws.
+class throwing_element_rule final : public peejay::rules::rule<policies> {
+public:
+  using value_type = int;
+  [[noreturn]] explicit throwing_element_rule(int*) { throw std::runtime_error{"element rule construction failed"}; }
+  [[nodiscard]] char const* name() const noexcept override { return "throwing-element"; }  // LCOV_EXCL_LINE
+};
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, ArrayElementRuleConstructor) {
+  using array_rule = peejay::rules::homogeneous_array_rule<policies, std::vector<int>, throwing_element_rule>;
+  std::vector<int> v;
+  EXPECT_THROW(parse<array_rule>(u8"[1]"sv, &v), std::runtime_error);
+  // The element whose rule could not be constructed was removed.
+  EXPECT_TRUE(v.empty());
+}
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, DraftArrayElementRuleConstructor) {
+  using array_rule = peejay::rules::homogeneous_array_rule<policies, immutable_ints, throwing_element_rule, 0, int>;
+  immutable_ints v;
+  peejay::rules::context<policies, array_rule> context{&v};
+  auto parser = context.make_parser();
+  EXPECT_THROW(parser.input(u8"[1]"sv), std::runtime_error);
+  // Unwinding the stack must not append the draft whose rule could not be constructed.
+  context.reset(&v);
+  EXPECT_TRUE(v.empty());
+}
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, BeginObject) {
+  int unused = 0;
+  EXPECT_THROW(parse<throwing_begin_rule>(u8"{}"sv, &unused), std::runtime_error);
+}
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, EndObject) {
+  point pt;
+  EXPECT_THROW(parse<throwing_end_rule>(u8R"({"x":-1})"sv, &pt), std::range_error);
+  EXPECT_EQ(pt.x, -1);
+}
+
+// NOLINTNEXTLINE
+TEST(RuleExceptions, ResetAfterException) {
+  point pt;
+  peejay::rules::context<policies, throwing_end_rule> context{&pt};
+  auto parser = context.make_parser();
+  EXPECT_THROW(parser.input(u8R"({"x":-1})"sv), std::range_error);
+  context.reset(&pt);
+  parser.reset(&context).input(u8R"({"x":1})"sv).eof();
+  EXPECT_FALSE(parser.has_error()) << "Real error was: " << parser.last_error().message();
+  EXPECT_EQ(pt.x, 1);
+}
+
 // NOLINTNEXTLINE
 TEST(RuleContext, ParserConstructedFromContext) {
   bool b = false;

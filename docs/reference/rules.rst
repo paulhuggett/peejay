@@ -271,6 +271,10 @@ destroyed. So a rule can own objects, such as a ``std::string``, as well as hold
 the objects that it fills in. Its destructor must not throw. Rules can't be copied or
 assigned.
 
+An event handler can throw an exception. The exception passes through the parser to the
+caller of ``input()`` or ``eof()``. That parse can't be continued: before parsing another
+document, call ``reset()`` on the context and then on the parser.
+
 To be used as the root of a context, or as one of an ``object_rule``\ 's ``UserRules``, a
 rule must have a member type ``value_type``. A ``UserRules`` rule must also be
 constructible from a ``value_type*``.
