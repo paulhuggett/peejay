@@ -49,6 +49,8 @@
 #include <cassert>
 #include <concepts>
 #include <initializer_list>
+#include <memory>
+#include <optional>
 #include <ranges>
 #include <tuple>
 #include <utility>
@@ -539,6 +541,98 @@ concept max_size_container = requires(Container const& c) {
   { c.max_size() } -> std::convertible_to<std::size_t>;
 };
 
+/// \brief This concept is satisfied by a container to which homogeneous_array_rule can append elements which are
+///   constructed from a draft.
+///
+/// The container must have a member type `value_type` which can be constructed from an rvalue of type \p Draft, a
+/// member function `emplace_back()` which constructs a new element from its argument at the end of the container, and a
+/// member function `clear()`. The elements need not be default-constructible, but \p Draft must be.
+template <typename Container, typename Draft>
+concept draft_container =
+    std::default_initializable<Draft> && std::constructible_from<typename Container::value_type, Draft> &&
+    requires(Container& c, Draft&& draft) {
+      c.emplace_back(std::move(draft));
+      c.clear();
+    };
+
+/// \brief This concept is satisfied by a container which homogeneous_array_rule can fill using \p Draft.
+///
+/// If \p Draft is the container's value_type, elements are parsed in place and the container must satisfy
+/// emplace_back_container. Otherwise, it must satisfy draft_container.
+template <typename Container, typename Draft>
+concept array_container = (std::same_as<Draft, typename Container::value_type> && emplace_back_container<Container>) ||
+                          (!std::same_as<Draft, typename Container::value_type> && draft_container<Container, Draft>);
+
+namespace details {
+
+/// Appends elements to a container on behalf of homogeneous_array_rule. Each member of the array is parsed into a
+/// draft from which the element is constructed once the member is complete.
+///
+/// \tparam Container  The container to which elements are appended.
+/// \tparam Draft  The type into which each member of the array is parsed.
+template <typename Container, typename Draft> class array_appender {
+public:
+  /// \param container  The container to which elements are appended.
+  explicit constexpr array_appender(Container* const container) noexcept : container_{container} {}
+  /// \returns The container to which elements are appended.
+  [[nodiscard]] constexpr Container& container() const noexcept { return *container_; }
+
+  /// Starts a new member of the array. The previous member, if any, must have been finished or discarded.
+  /// \returns The object into which the member should be parsed.
+  [[nodiscard]] Draft* start() { return std::addressof(draft_.emplace()); }
+  /// Appends an element constructed from the draft, if there is one. The draft is destroyed, even if constructing the
+  /// element throws.
+  void finish() {
+    if (!draft_) {
+      return;
+    }
+    try {
+      container_->emplace_back(std::move(*draft_));
+    } catch (...) {
+      draft_.reset();
+      throw;
+    }
+    draft_.reset();
+  }
+  /// Removes the member that was started most recently.
+  void discard() noexcept { draft_.reset(); }
+
+private:
+  /// The container to which elements are appended.
+  Container* container_;
+  /// The array member that is being parsed, or which is complete but has not yet been appended to the container.
+  std::optional<Draft> draft_;
+};
+
+/// Appends elements to a container on behalf of homogeneous_array_rule. Each member of the array is parsed directly
+/// into an element of the container.
+///
+/// \tparam Container  The container to which elements are appended.
+/// \tparam Draft  The container's value_type.
+template <typename Container, typename Draft>
+  requires std::same_as<Draft, typename Container::value_type>
+class array_appender<Container, Draft> {
+public:
+  /// \param container  The container to which elements are appended.
+  explicit constexpr array_appender(Container* const container) noexcept : container_{container} {}
+  /// \returns The container to which elements are appended.
+  [[nodiscard]] constexpr Container& container() const noexcept { return *container_; }
+
+  /// Starts a new member of the array.
+  /// \returns The object into which the member should be parsed.
+  [[nodiscard]] Draft* start() { return std::addressof(container_->emplace_back()); }
+  /// Does nothing: the element is already in the container.
+  constexpr void finish() const noexcept {}
+  /// Removes the member that was started most recently.
+  void discard() noexcept { container_->pop_back(); }
+
+private:
+  /// The container to which elements are appended.
+  Container* container_;
+};
+
+}  // end namespace details
+
 /// \brief A rule which parses a JSON array whose elements are all of the same type.
 ///
 /// The container's existing contents are replaced: it is cleared at the start of the array, then an element is
@@ -548,17 +642,26 @@ concept max_size_container = requires(Container const& c) {
 /// is rejected with error::too_many_array_elements, so a fixed-capacity container such as arrayvec<> is never overrun.
 /// The rule can be used directly or as one of object_rule's UserRules.
 ///
+/// Normally, \p Rule writes directly to an element of the container, so the elements must be default-constructible and
+/// modifiable. For other types, give a different type as \p Draft. Each member is then parsed into a
+/// default-constructed Draft. Once the member is complete, an element is constructed from that draft (as an rvalue) and
+/// appended to the container. This happens when the next member starts or the array ends. If the parse fails before
+/// then, a complete draft is still appended, unless doing so throws, in which case the exception is ignored and the
+/// element is omitted.
+///
 /// \tparam Policies  The parser policies.
 /// \tparam Container  The container to which an element is appended for each member of the array.
-/// \tparam Rule  The rule used to parse each array member. Defaults to the terminal rule for the container's
-///   value_type (see type_to_terminal), so it may be omitted for containers of bool, integers, the policy's
-///   float_type, std::u8string, std::string, or arrayvec<char8_t, Size>.
+/// \tparam Rule  The rule used to parse each array member. It is constructed from a pointer to \p Draft. Defaults
+///   to the terminal rule for the container's value_type (see type_to_terminal), so it may be omitted for containers of
+///   bool, integers, the policy's float_type, std::u8string, std::string, or arrayvec<char8_t, Size>.
 /// \tparam MaxElements  The maximum number of elements allowed in the container or 0 for no limit. If not 0,
 ///   Container must also be a sized range.
-template <policies Policies, emplace_back_container Container,
+/// \tparam Draft  The type into which each array member is parsed. If it is the container's value_type (the default),
+///   members are parsed directly into the container's elements.
+template <policies Policies, typename Container,
           typename Rule = typename type_to_terminal<typename Container::value_type, Policies>::type,
-          std::size_t MaxElements = 0U>
-  requires(MaxElements == 0 || std::ranges::sized_range<Container>)
+          std::size_t MaxElements = 0U, typename Draft = typename Container::value_type>
+  requires(array_container<Container, Draft> && (MaxElements == 0 || std::ranges::sized_range<Container>))
 class homogeneous_array_rule final : public rule<Policies> {
 public:
   /// The parser policies.
@@ -569,7 +672,7 @@ public:
   using children = type_list::type_list<Rule>;
 
   /// \param container  The container to which the array's elements are appended.
-  explicit constexpr homogeneous_array_rule(Container* const container) noexcept : container_{container} {}
+  explicit constexpr homogeneous_array_rule(Container* const container) noexcept : elements_{container} {}
   /// \returns The name of this rule.
   [[nodiscard]] constexpr char const* name() const noexcept override { return "homogeneous-array"; }
   /// Called at the start of the array. Removes any existing contents of the container.
@@ -577,28 +680,30 @@ public:
   /// \returns Success.
   std::error_code begin_array(context_base<Policies>* const context) override {
     (void)context;
-    container_->clear();
+    elements_.container().clear();
     return {};
   }
-  /// Called before each member of the array. Appends an element for that member.
+  /// Called before each member of the array. Completes the previous member, if any, then starts a new one.
   /// \param context  The parse context.
   /// \returns error::too_many_array_elements if the container already holds MaxElements elements or as many as its
-  ///   max_size(), peejay::error::nesting_too_deep if
-  ///   there is no space for the rule (in which case the element is removed), otherwise success.
+  ///   max_size(), peejay::error::nesting_too_deep if there is no space for the rule (in which case the element is
+  ///   removed), otherwise success.
   std::error_code element(context_base<Policies>* const context) override {
+    static_assert(std::constructible_from<Rule, Draft*>, "Rule must be constructible from a pointer to Draft");
+    elements_.finish();
     if constexpr (MaxElements != 0U) {
-      if (container_->size() >= MaxElements) {
+      if (elements_.container().size() >= MaxElements) {
         return error::too_many_array_elements;
       }
     }
     if constexpr (max_size_container<Container>) {
-      if (container_->size() >= container_->max_size()) {
+      if (elements_.container().size() >= elements_.container().max_size()) {
         return error::too_many_array_elements;
       }
     }
-    auto const erc = this->template push<Rule>(this, context, &container_->emplace_back());
+    auto const erc = this->template push<Rule>(this, context, elements_.start());
     if (erc) {
-      container_->pop_back();
+      elements_.discard();
     }
     return erc;
   }
@@ -607,17 +712,26 @@ public:
   /// \param child_active  True if the rule parsing the last element was still on the stack.
   void abandon(bool const child_active) noexcept override {
     if (child_active) {
-      container_->pop_back();
+      elements_.discard();
+      return;
+    }
+    try {
+      elements_.finish();
+    } catch (...) {  // NOLINT(bugprone-empty-catch)
+      // The parse has already failed, so there is no way to report that the last element could not be constructed.
     }
   }
-  /// Called at the end of the array. Pops this rule.
+  /// Called at the end of the array. Completes the last member, if any, then pops this rule.
   /// \param context  The parse context.
   /// \returns Success.
-  std::error_code end_array(context_base<Policies>* const context) override { return this->pop(context); }
+  std::error_code end_array(context_base<Policies>* const context) override {
+    elements_.finish();
+    return this->pop(context);
+  }
 
 private:
-  /// The container to which the array's elements are appended.
-  Container* container_;
+  /// Appends the array's elements to the container.
+  details::array_appender<Container, Draft> elements_;
 };
 
 }  // end namespace peejay::rules

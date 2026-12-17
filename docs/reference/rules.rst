@@ -27,8 +27,8 @@ Rules
      template <policies Policies, std::size_t RequiredElements, std::size_t OptionalElements = 0,
                user_rule<Policies>... UserRules>
      class lenient_object_rule;
-     template <policies Policies, emplace_back_container Container, typename Rule = /* see below */,
-               std::size_t MaxElements = 0>
+     template <policies Policies, typename Container, typename Rule = /* see below */,
+               std::size_t MaxElements = 0, typename Draft = typename Container::value_type>
      class homogeneous_array_rule;
      template <policies Policies, enum_target T, std::size_t Elements> class enum_rule;
 
@@ -521,10 +521,11 @@ to push a ``skip_rule``, and a class derived from it may override that function 
 
 .. code-block:: cpp
 
-   template <policies Policies, emplace_back_container Container,
+   template <policies Policies, typename Container,
              typename Rule = type_to_terminal<typename Container::value_type, Policies>::type,
-             std::size_t MaxElements = 0>
-     requires(MaxElements == 0 || std::ranges::sized_range<Container>)
+             std::size_t MaxElements = 0, typename Draft = typename Container::value_type>
+     requires(array_container<Container, Draft> &&
+              (MaxElements == 0 || std::ranges::sized_range<Container>))
    class homogeneous_array_rule final : public rule<Policies>;
 
 Parses a JSON array whose members all have the same type into a container. Its
@@ -536,10 +537,12 @@ Parses a JSON array whose members all have the same type into a container. Its
    ``emplace_back_container``: it has a member type ``value_type``, an ``emplace_back()``
    that appends a default-constructed element and returns a reference to it, and
    ``clear()`` and ``pop_back()``. ``std::vector``, ``std::deque``, ``std::list``, and
-   ``peejay::arrayvec`` all qualify.
+   ``peejay::arrayvec`` all qualify. The requirements are different if ``Draft`` is given:
+   see below.
 
 ``Rule``
-   The rule that parses each member. It is constructed from a pointer to the new element.
+   The rule that parses each member. It is constructed from a ``Draft*``: by default, a
+   pointer to the new element.
    You can omit it when the element type is ``bool``, an integer type, the policy's
    ``float_type``, or a string type.
 
@@ -547,17 +550,32 @@ Parses a JSON array whose members all have the same type into a container. Its
    The largest number of members, or 0 for no limit. A longer array fails with
    ``error::too_many_array_elements``.
 
+``Draft``
+   The type that ``Rule`` fills in. The default is the container's ``value_type``, and
+   ``Rule`` then writes directly to an element of the container. If it is any other type,
+   elements are constructed from drafts, so they need not be default-constructible or
+   assignable. The container must satisfy ``draft_container``: ``Draft`` is
+   default-constructible, ``value_type`` can be constructed from a ``Draft&&``, and the
+   container has ``clear()`` and an ``emplace_back()`` that accepts a ``Draft&&``. The rule
+   holds the draft, so a large ``Draft`` makes the context's stack larger.
+
 Behaviour:
 
 * The container is cleared at the start of the array, so the array replaces its previous
   contents.
 * For each member, an element is appended and ``Rule`` is pushed to parse its value.
+* With a ``Draft``, ``Rule`` is pushed to parse the member into a default-constructed draft.
+  An element is constructed from the complete draft and appended when the next member starts
+  or the array ends. If that throws, the draft is destroyed and the exception passes through
+  the parser to the caller.
 * If the container has ``size()`` and ``max_size()`` member functions, a member that
   would make ``size()`` larger than ``max_size()`` fails with
   ``error::too_many_array_elements``. An ``arrayvec``\ 's ``max_size()`` is its capacity,
   so the rule never overruns it, whatever ``MaxElements`` is.
 * If the parse fails, the container holds the members that were complete before the
-  failure. The element that was being parsed is removed.
+  failure. The element that was being parsed is removed. With a ``Draft``, if the last
+  complete draft has not been appended yet, it is appended now; if that throws, the exception
+  is ignored and the element is omitted.
 
 ``enum_rule``
 -------------

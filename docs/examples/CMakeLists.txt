@@ -17,6 +17,7 @@ set(peejay_doc_examples
   howto_utf8
   howto_rules_array
   howto_rules_custom
+  howto_rules_draft
   howto_rules_enum
   howto_rules_fixed
   howto_rules_lenient
