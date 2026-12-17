@@ -179,6 +179,22 @@ function (setup_peejay_target target)
   endif ()
 endfunction (setup_peejay_target)
 
+# disable exceptions
+# ~~~~~~~~~~~~~~~~~~
+# Compiles a target with exceptions disabled. Used to check that the library
+# supports programs that are built in that way.
+function (disable_exceptions target)
+  target_compile_options(${target}
+    PRIVATE
+    # -EHs-c- turns off the -EHsc that CMake passes by default. Warning 4577 is
+    # "'noexcept' used with no exception handling mode specified".
+    $<$<CXX_COMPILER_ID:MSVC>:-EHs-c- -wd4577>
+    $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-fno-exceptions>
+  )
+  # Tells the Microsoft standard library that exceptions are disabled.
+  target_compile_definitions(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_HAS_EXCEPTIONS=0>)
+endfunction (disable_exceptions)
+
 
 set(include_dir "${CMAKE_CURRENT_SOURCE_DIR}/include")
 set(peejay_matchers

@@ -117,7 +117,8 @@ peejay's own build, as in ``cmake -S . -B build -D PEEJAY_UNITTEST=No``, or with
        ``No`` when you only want the library.
    * - ``PEEJAY_DOC_EXAMPLES``
      - ``Yes``
-     - Builds the example programs that the documentation includes. When
+     - Builds the example programs that the documentation includes, and compiles them a
+       second time with exceptions disabled to check that peejay supports this. When
        ``PEEJAY_UNITTEST`` is also on, ``ctest`` runs each of them, to check that the
        documentation stays correct. Set it to ``No`` when you only want the library.
    * - ``PEEJAY_FUZZTEST``
