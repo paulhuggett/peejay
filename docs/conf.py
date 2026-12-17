@@ -40,7 +40,7 @@ import subprocess
 project = 'peejay'
 copyright = '2026, Paul Bowen-Huggett'
 author = 'Paul Bowen-Huggett'
-version = '2.4'
+version = '2.5'
 release = version
 
 # -- General configuration ---------------------------------------------------
