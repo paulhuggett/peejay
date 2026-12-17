@@ -37,6 +37,7 @@
 // Standard Library
 #include <charconv>
 #include <limits>
+#include <stdexcept>
 #include <string_view>
 
 // Google test/mock/fuzz
@@ -341,6 +342,43 @@ TEST_F(Number, FloatValueReturnsAnError) {
   parser p{mock_.proxy};
   p.input(u8"0.1"sv).eof();
   EXPECT_EQ(p.last_error(), erc) << "Real error was: " << p.last_error().message();
+}
+
+// An exception thrown by the backend must reach the caller whether the number is ended by the character that follows it
+// or by the end of the input.
+
+// NOLINTNEXTLINE
+TEST_F(Number, IntegerValueThrows) {
+  using testing::Throw;
+  EXPECT_CALL(mock_.callbacks, integer_value(10)).Times(1).WillOnce(Throw(std::runtime_error{"integer"}));
+  parser p{mock_.proxy};
+  EXPECT_THROW(p.input(u8"10 "sv), std::runtime_error);
+}
+
+// NOLINTNEXTLINE
+TEST_F(Number, IntegerValueThrowsAtEof) {
+  using testing::Throw;
+  EXPECT_CALL(mock_.callbacks, integer_value(10)).Times(1).WillOnce(Throw(std::runtime_error{"integer"}));
+  parser p{mock_.proxy};
+  p.input(u8"10"sv);
+  EXPECT_THROW(p.eof(), std::runtime_error);
+}
+
+// NOLINTNEXTLINE
+TEST_F(Number, FloatValueThrows) {
+  using testing::Throw;
+  EXPECT_CALL(mock_.callbacks, float_value(0.1)).Times(1).WillOnce(Throw(std::runtime_error{"float"}));
+  parser p{mock_.proxy};
+  EXPECT_THROW(p.input(u8"0.1 "sv), std::runtime_error);
+}
+
+// NOLINTNEXTLINE
+TEST_F(Number, FloatValueThrowsAtEof) {
+  using testing::Throw;
+  EXPECT_CALL(mock_.callbacks, float_value(0.1)).Times(1).WillOnce(Throw(std::runtime_error{"float"}));
+  parser p{mock_.proxy};
+  p.input(u8"0.1"sv);
+  EXPECT_THROW(p.eof(), std::runtime_error);
 }
 
 // Input that ends before the number is complete.

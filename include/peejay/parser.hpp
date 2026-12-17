@@ -221,9 +221,10 @@ public:
   /// input. Available only if the backend is held by value and is copy-constructible.
   /// \param other  The parser to be copied.
   constexpr parser(parser const& other) requires(!std::is_reference_v<Backend>) = default;
-  /// Move constructor.
+  /// Move constructor. This can throw only if moving the backend can throw, in which case \p other's parse state is
+  /// unchanged.
   /// \param other  The parser to be moved.
-  constexpr parser(parser &&other) noexcept = default;
+  constexpr parser(parser &&other) = default;
   /// Constructs a parser with a copy of the given backend.
   /// \param backend  The backend to be copied.
   explicit parser(std::remove_reference_t<Backend> &backend) : backend_{backend} { this->init_stack(); }
@@ -259,10 +260,11 @@ public:
   /// \param other  The parser to be copied.
   /// \returns *this.
   parser &operator=(parser const &other) = default;
-  /// Move assignment.
+  /// Move assignment. This can throw only if moving the backend can throw, in which case the parse state of both
+  /// parsers is unchanged.
   /// \param other  The parser to be moved.
   /// \returns *this.
-  parser &operator=(parser &&other) noexcept = default;
+  parser &operator=(parser &&other) = default;
 
   /// Parses a chunk of JSON input. This function may be called repeatedly with
   /// portions of the source data (for example, as the data is received from an

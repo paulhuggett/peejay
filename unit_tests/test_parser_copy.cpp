@@ -104,6 +104,30 @@ public:
   bool fail = false;
 };
 
+/// A recorder whose move operations throw if the source's fail flag is set.
+class throwing_move_recorder : public recorder {
+public:
+  throwing_move_recorder() = default;
+  throwing_move_recorder(throwing_move_recorder&& other) : recorder{check(other)} {}
+  throwing_move_recorder(throwing_move_recorder const&) = delete;
+  ~throwing_move_recorder() noexcept = default;
+
+  throwing_move_recorder& operator=(throwing_move_recorder&& other) {
+    recorder::operator=(check(other));
+    return *this;
+  }
+  throwing_move_recorder& operator=(throwing_move_recorder const&) = delete;
+  bool fail = false;
+
+private:
+  static recorder&& check(throwing_move_recorder& other) {
+    if (other.fail) {
+      throw std::runtime_error{"backend move failed"};
+    }
+    return std::move(other);
+  }
+};
+
 // A backend whose constructor throws if asked to.
 class throwing_ctor_recorder : public recorder {
 public:
@@ -123,6 +147,40 @@ static_assert(!std::is_copy_assignable_v<parser<recorder&>>);
 // The DOM backend is not copyable so neither is a parser that uses it.
 static_assert(!std::is_copy_constructible_v<parser<peejay::dom::dom<>>>);
 static_assert(!std::is_copy_assignable_v<parser<peejay::dom::dom<>>>);
+// Moving a parser can throw only if moving its backend can throw.
+static_assert(std::is_nothrow_move_constructible_v<parser<recorder>>);
+static_assert(std::is_nothrow_move_assignable_v<parser<recorder>>);
+static_assert(std::is_nothrow_move_constructible_v<parser<recorder&>>);
+static_assert(std::is_nothrow_move_constructible_v<parser<peejay::dom::dom<>>>);
+static_assert(std::is_nothrow_move_assignable_v<parser<peejay::dom::dom<>>>);
+static_assert(!std::is_nothrow_move_constructible_v<parser<throwing_move_recorder>>);
+static_assert(!std::is_nothrow_move_assignable_v<parser<throwing_move_recorder>>);
+
+// NOLINTNEXTLINE
+TEST(ParserMove, BackendMoveConstructorThrows) {
+  parser<throwing_move_recorder> p;
+  p.input(u8"[12"sv);
+  p.backend().fail = true;
+  EXPECT_THROW(parser<throwing_move_recorder>{std::move(p)}, std::runtime_error);
+  // p must be unchanged: still part-way through its number.
+  p.input(u8"3]"sv);
+  EXPECT_EQ(p.eof(), "[ i:123 ] ");
+  EXPECT_FALSE(p.has_error());
+}
+
+// NOLINTNEXTLINE
+TEST(ParserMove, BackendMoveAssignmentThrows) {
+  parser<throwing_move_recorder> p;
+  p.input(u8"[12"sv);
+  parser<throwing_move_recorder> q;
+  q.input(u8"[tr"sv);
+  p.backend().fail = true;
+  EXPECT_THROW(q = std::move(p), std::runtime_error);
+  // q must be unchanged: still part-way through its token.
+  q.input(u8"ue]"sv);
+  EXPECT_EQ(q.eof(), "[ b:true ] ");
+  EXPECT_FALSE(q.has_error());
+}
 
 // NOLINTNEXTLINE
 TEST(ParserCopy, MidString) {

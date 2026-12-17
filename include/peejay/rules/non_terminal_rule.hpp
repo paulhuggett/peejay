@@ -49,6 +49,7 @@
 #include <cassert>
 #include <concepts>
 #include <initializer_list>
+#include <memory>
 #include <ranges>
 #include <tuple>
 #include <utility>
@@ -90,8 +91,8 @@ inline constexpr std::size_t count_v = (std::size_t{std::is_same_v<T, Ts>} + ...
 /// value or return an error. lenient_object_rule is a subclass which skips unknown keys and their values.
 ///
 /// If necessary, the fields of the final object can be validated by overriding the end_object() member function in
-/// the subclass. This override must be noexcept. It may check the fields and return an error if the check fails
-/// otherwise call the base class implementation.
+/// the subclass. The override should check the fields and, if the check fails, return an error or throw an exception.
+/// Otherwise, it should call the base class implementation.
 ///
 /// \tparam Policies  The parser policies.
 /// \tparam RequiredElements  The maximum number of required properties.
@@ -134,7 +135,7 @@ public:
   /// Called at the start of the object.
   /// \param context  The parse context.
   /// \returns Success.
-  std::error_code begin_object(context_base<Policies>* const context) noexcept override {
+  std::error_code begin_object(context_base<Policies>* const context) override {
     (void)context;
     return {};
   }
@@ -174,7 +175,7 @@ public:
   /// Called at the end of the object. Pops this rule if all of the properties were seen.
   /// \param context  The parse context.
   /// \returns error::incomplete_object if any of the properties were not seen, otherwise success.
-  std::error_code end_object(context_base<Policies>* const context) noexcept override {
+  std::error_code end_object(context_base<Policies>* const context) override {
     if (!seen_.all()) {
       return peejay::rules::error::incomplete_object;
     }
@@ -580,11 +581,11 @@ public:
     container_->clear();
     return {};
   }
-  /// Called before each member of the array. Appends an element for that member.
+  /// Called before each member of the array. Appends an element for that member. The element is removed if its rule
+  /// cannot be pushed, including when the rule's constructor throws.
   /// \param context  The parse context.
   /// \returns error::too_many_array_elements if the container already holds MaxElements elements or as many as its
-  ///   max_size(), peejay::error::nesting_too_deep if
-  ///   there is no space for the rule (in which case the element is removed), otherwise success.
+  ///   max_size(), peejay::error::nesting_too_deep if there is no space for the rule, otherwise success.
   std::error_code element(context_base<Policies>* const context) override {
     if constexpr (MaxElements != 0U) {
       if (container_->size() >= MaxElements) {
@@ -596,9 +597,13 @@ public:
         return error::too_many_array_elements;
       }
     }
-    auto const erc = this->template push<Rule>(this, context, &container_->emplace_back());
-    if (erc) {
-      container_->pop_back();
+    auto* const value = &container_->emplace_back();
+    // Removes the new element unless released. This covers both an error and an exception from the rule's constructor.
+    auto remove_element = [](Container* const c) { c->pop_back(); };
+    std::unique_ptr<Container, decltype(remove_element)> rollback{container_, remove_element};
+    auto const erc = this->template push<Rule>(this, context, value);
+    if (!erc) {
+      (void)rollback.release();
     }
     return erc;
   }
