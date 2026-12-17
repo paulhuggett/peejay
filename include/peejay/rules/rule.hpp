@@ -474,7 +474,7 @@ template <policies Policies> void context_base<Policies>::destroy_top() noexcept
   assert(top_ != nullptr && "the stack must not be empty");
   auto* const previous = top_->previous_;
   auto* const frame = top_->frame_;
-  top_->~rule();
+  std::destroy_at(top_);
   top_ = previous;
   sp_ = frame;
 }
