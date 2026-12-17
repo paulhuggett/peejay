@@ -50,6 +50,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 // Google test
@@ -1750,6 +1752,116 @@ TEST(RuleContextReset, RootConstructorThrows) {
   auto parser = context.make_parser();
   parser.input(u8"true"sv).eof();
   EXPECT_EQ(parser.last_error(), make_error_code(error::no_active_rule));
+}
+
+static_assert(std::has_virtual_destructor_v<peejay::rules::rule<policies>>);
+
+// A rule for nested arrays of integers which records the end of its life in a log. It owns a string, so it is not
+// trivially destructible. The root rule's label is "a" and each nested rule appends another "a" to that of its parent.
+class logging_rule final : public peejay::rules::rule<policies> {
+public:
+  using value_type = std::vector<std::string>;
+  using children = peejay::type_list::type_list<logging_rule>;
+
+  explicit logging_rule(value_type* const log) : logging_rule{log, "a"} {}
+  logging_rule(value_type* const log, std::string label) : log_{log}, label_{std::move(label)} {}
+  logging_rule(logging_rule const&) = delete;
+  logging_rule(logging_rule&&) noexcept = delete;
+  ~logging_rule() noexcept override {
+    try {
+      log_->push_back("destroy " + label_);
+    } catch (...) {
+      // silently discard the exception.
+    }
+  }
+
+  logging_rule& operator=(logging_rule const&) = delete;
+  logging_rule& operator=(logging_rule&&) noexcept = delete;
+
+  [[nodiscard]] char const* name() const noexcept override { return "logging"; }
+  std::error_code integer_value(test_context_base* const context, policies::integer_type const) override {
+    return this->pop(context);
+  }
+  std::error_code begin_array(test_context_base* const) override { return {}; }
+  std::error_code element(test_context_base* const context) override {
+    return push<logging_rule>(this, context, log_, label_ + "a");
+  }
+  std::error_code end_array(test_context_base* const context) override { return this->pop(context); }
+  void abandon(bool const child_active) noexcept override {
+    log_->push_back((child_active ? "abandon parent " : "abandon ") + label_);
+  }
+
+private:
+  value_type* log_;
+  std::string label_;
+};
+using logging_context = peejay::rules::context<policies, logging_rule>;
+
+// NOLINTNEXTLINE
+TEST(RuleDestruction, Pop) {
+  std::vector<std::string> log;
+  {
+    logging_context context{&log};
+    auto parser = context.make_parser();
+    parser.input(u8"[1,[2]]"sv);
+    EXPECT_EQ(log, (std::vector<std::string>{"destroy aa", "destroy aaa", "destroy aa", "destroy a"}));
+    parser.eof();
+    EXPECT_FALSE(parser.has_error()) << "Real error was: " << parser.last_error().message();
+  }
+  // Nothing was left to be destroyed by eof() or by the context.
+  EXPECT_EQ(log.size(), 4U);
+}
+
+// NOLINTNEXTLINE
+TEST(RuleDestruction, IncompleteInput) {
+  std::vector<std::string> log;
+  {
+    logging_context context{&log};
+    auto parser = context.make_parser();
+    parser.input(u8"[["sv);
+    EXPECT_TRUE(log.empty());
+    parser.eof();
+    EXPECT_TRUE(parser.has_error());
+    // Each rule is destroyed before its parent is abandoned.
+    EXPECT_EQ(log, (std::vector<std::string>{"abandon aa", "destroy aa", "abandon parent a", "destroy a"}));
+  }
+  EXPECT_EQ(log.size(), 4U);
+}
+
+// NOLINTNEXTLINE
+TEST(RuleDestruction, Error) {
+  std::vector<std::string> log;
+  logging_context context{&log};
+  auto parser = context.make_parser();
+  parser.input(u8"[true]"sv).eof();
+  EXPECT_EQ(parser.last_error(), make_error_code(error::unexpected_boolean));
+  EXPECT_EQ(log, (std::vector<std::string>{"abandon aa", "destroy aa", "abandon parent a", "destroy a"}));
+}
+
+// NOLINTNEXTLINE
+TEST(RuleDestruction, Reset) {
+  std::vector<std::string> log1;
+  std::vector<std::string> log2;
+  {
+    logging_context context{&log1};
+    context.make_parser().input(u8"[["sv);
+    context.reset(&log2);
+    EXPECT_EQ(log1, (std::vector<std::string>{"abandon aa", "destroy aa", "abandon parent a", "destroy a"}));
+    EXPECT_TRUE(log2.empty());
+  }
+  EXPECT_EQ(log1.size(), 4U);
+  EXPECT_EQ(log2, (std::vector<std::string>{"destroy a"}));
+}
+
+// NOLINTNEXTLINE
+TEST(RuleDestruction, ContextDestroyedWithoutEof) {
+  std::vector<std::string> log;
+  {
+    logging_context context{&log};
+    context.make_parser().input(u8"[["sv);
+  }
+  // The rules are destroyed but not abandoned.
+  EXPECT_EQ(log, (std::vector<std::string>{"destroy aa", "destroy a"}));
 }
 
 // NOLINTNEXTLINE

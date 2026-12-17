@@ -247,9 +247,6 @@ protected:
     this->set_properties(required_range, optional_range);
   }
 
-  /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  constexpr ~object_rule() noexcept = default;
-
   /// Called by key() when \p k is not one of the properties. A subclass can override this function to accept other
   /// keys. The override must either push a rule to parse the key's value, or return an error. A rule which it pushes
   /// must be listed in the subclass's `children`.
@@ -393,8 +390,6 @@ protected:
   /// Constructs a rule with no properties. A subclass must call set_properties() before the rule is used unless
   /// \p RequiredElements is 0.
   constexpr lenient_object_rule() noexcept = default;
-  /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  constexpr ~lenient_object_rule() noexcept = default;
 
   /// Called by key() when \p k is not one of the properties. Pushes skip_rule to discard the key's value.
   /// \param context  The parse context.
@@ -483,8 +478,6 @@ protected:
   enum_rule(value_type* const value, Range const& range) : value_{value} {
     this->set_enumerators(range);
   }
-  /// Rules are not destroyed through this type: they are discarded without running their destructors.
-  ~enum_rule() noexcept = default;
 
   /// Sets the enumerators which the rule accepts.
   ///
