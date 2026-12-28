@@ -62,7 +62,8 @@ include it with ``add_subdirectory()``:
 
 peejay's own ``CMakeLists.txt`` still fetches icubaby with ``FetchContent``. To use a
 copy of icubaby that you already have, set ``FETCHCONTENT_SOURCE_DIR_ICUBABY`` to its
-directory when you configure. It must be icubaby 1.5 or later.
+directory when you configure. It must be icubaby 1.6 or later (1.5 or later for peejay
+releases up to v2.5).
 
 As an installed package
 -----------------------
@@ -109,8 +110,7 @@ peejay's own build, as in ``cmake -S . -B build -D PEEJAY_UNITTEST=No``, or with
      - ``Yes`` [#top-level]_
      - Builds the unit tests, and downloads Google Test to do so. Also enables
        ``ctest``, which runs the unit tests and the documentation's example programs.
-       Set it to ``No`` when you only want the library: then neither peejay's nor
-       icubaby's unit tests are built.
+       Set it to ``No`` when you only want the library.
    * - ``PEEJAY_SYSTEMTEST``
      - ``Yes`` [#top-level]_
      - Downloads `JSONTestSuite <https://github.com/nst/JSONTestSuite>`_ and adds the
