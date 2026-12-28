@@ -51,10 +51,6 @@ option(PEEJAY_MINIMAL_ERROR_MESSAGES "Error messages are just the error number" 
 option(PEEJAY_KLEE_DUMMY "Add dummy targets to test compile the KLEE sources" No)
 option(PEEJAY_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang only)" No)
 
-if(NOT PEEJAY_UNITTEST)
-  set(ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
-endif()
-
 FetchContent_Declare(
   googletest
   GIT_REPOSITORY https://github.com/google/googletest.git
@@ -263,13 +259,8 @@ target_compile_definitions(peejay
   $<$<BOOL:${PEEJAY_MPROTECT_VARIANT}>:PEEJAY_MPROTECT_VARIANT=1>
   $<$<BOOL:${PEEJAY_MINIMAL_ERROR_MESSAGES}>:PEEJAY_MINIMAL_ERROR_MESSAGES=1>
 )
-if(PEEJAY_FUZZTEST)
-  # If we're fuzz testing, stop icubaby from dragging in Google Test.
-  # This interferes with fuzztest's attempt to set up the library.
-  set(ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
-endif()
 FetchContent_MakeAvailable(icubaby)
-target_link_libraries(peejay INTERFACE icubaby)
+target_link_libraries(peejay INTERFACE icubaby::icubaby)
 
 if(PEEJAY_UNITTEST)
   enable_testing()
