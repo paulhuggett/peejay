@@ -67,7 +67,7 @@ if(PEEJAY_UNITTEST)
     test_variant.cpp
     test_writer_backend.cpp
   )
-  setup_peejay_target(pj2-unittests)
+  peejay_setup_target(pj2-unittests)
 
   set(clang_options
     -Wno-global-constructors
@@ -99,8 +99,8 @@ if(PEEJAY_UNITTEST)
   # Checks that the library can be used by code that is built without exceptions. This can't be part of
   # pj2-unittests because Google Test and the tests themselves need exceptions.
   add_executable(pj2-no-exceptions no_exceptions.cpp)
-  setup_peejay_target(pj2-no-exceptions)
-  disable_exceptions(pj2-no-exceptions)
+  peejay_setup_target(pj2-no-exceptions)
+  peejay_disable_exceptions(pj2-no-exceptions)
   target_link_libraries(pj2-no-exceptions PRIVATE peejay)
   add_test(NAME pj2-no-exceptions COMMAND pj2-no-exceptions)
 endif(PEEJAY_UNITTEST)

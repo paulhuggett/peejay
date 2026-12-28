@@ -4,6 +4,9 @@
 #===----------------------------------------------------------------------===//
 # Builds the example programs that are included in the documentation and runs
 # each of them as a test so that the documentation stays correct.
+#
+# CMake target names are global: the 'peejay-doc-' prefix stops these from
+# clashing with the targets of a project that includes peejay.
 
 set(peejay_doc_examples
   home
@@ -32,17 +35,18 @@ set(peejay_doc_examples
   tutorial_5_rules
 )
 foreach(example ${peejay_doc_examples})
-  add_executable(${example} ${example}.cpp)
-  setup_peejay_target(${example})
-  target_link_libraries(${example} PRIVATE peejay::peejay)
-  add_test(NAME "doc example ${example}" COMMAND ${example})
+  set(example_target "peejay-doc-${example}")
+  add_executable(${example_target} ${example}.cpp)
+  peejay_setup_target(${example_target})
+  target_link_libraries(${example_target} PRIVATE peejay::peejay)
+  add_test(NAME "doc example ${example}" COMMAND ${example_target})
 endforeach()
 
 # This example reads its input from stdin.
-add_executable(tutorial_4_stream tutorial_4_stream.cpp)
-setup_peejay_target(tutorial_4_stream)
-target_link_libraries(tutorial_4_stream PRIVATE peejay::peejay)
-add_test(NAME "doc example tutorial_4_stream" COMMAND sh -c "echo '[1, 2]' | $<TARGET_FILE:tutorial_4_stream>")
+add_executable(peejay-doc-tutorial_4_stream tutorial_4_stream.cpp)
+peejay_setup_target(peejay-doc-tutorial_4_stream)
+target_link_libraries(peejay-doc-tutorial_4_stream PRIVATE peejay::peejay)
+add_test(NAME "doc example tutorial_4_stream" COMMAND sh -c "echo '[1, 2]' | $<TARGET_FILE:peejay-doc-tutorial_4_stream>")
 
 # Compile (but don't link or run) all of the examples with exceptions disabled
 # to check that the library supports it.
@@ -51,6 +55,6 @@ foreach(example ${peejay_doc_examples})
   list(APPEND no_exceptions_sources ${example}.cpp)
 endforeach()
 add_library(peejay-doc-examples-no-exceptions OBJECT ${no_exceptions_sources})
-setup_peejay_target(peejay-doc-examples-no-exceptions)
-disable_exceptions(peejay-doc-examples-no-exceptions)
+peejay_setup_target(peejay-doc-examples-no-exceptions)
+peejay_disable_exceptions(peejay-doc-examples-no-exceptions)
 target_link_libraries(peejay-doc-examples-no-exceptions PRIVATE peejay::peejay)
