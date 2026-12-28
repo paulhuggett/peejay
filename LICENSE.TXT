@@ -1,35 +1,26 @@
-Copyright (c) 2022-2026 by Paul Bowen-Huggett.
-All rights reserved.
-Derived from an earlier version by Sony Interactive Entertainment, Inc.
+MIT License
 
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of this software and associated documentation files (the
-"Software"), to deal with the Software without restriction, including
-without limitation the rights to use, copy, modify, merge, publish,
-distribute, sublicense, and/or sell copies of the Software, and to
-permit persons to whom the Software is furnished to do so, subject to
-the following conditions:
+Copyright (c) 2022-2026 Paul Bowen-Huggett
 
-- Redistributions of source code must retain the above copyright notice,
-  this list of conditions and the following disclaimers.
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
 
-- Redistributions in binary form must reproduce the above copyright
-  notice, this list of conditions and the following disclaimers in the
-  documentation and/or other materials provided with the distribution.
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
 
-- The name of the author may not be used to endorse or
-  promote products derived from this Software without specific prior
-  written permission.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
-OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR
-ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----
+
+peejay is derived from an earlier version by Sony Interactive Entertainment,
+Inc. which was provided under the following terms:
 
 Copyright (c) 2017-2018 by Sony Interactive Entertainment, Inc. 
 All rights reserved.
@@ -66,3 +57,16 @@ IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR
 ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE.
+
+----
+
+Some files are modified versions of files from the pstore project
+(https://github.com/SNSystems/sn-pstore). They contain material that is
+Copyright (c) 2017-2021 by Sony Interactive Entertainment, Inc. and is under the
+Apache License v2.0 with LLVM Exceptions. Each of these files says so in its
+header, and has the tag:
+
+  SPDX-License-Identifier: MIT AND Apache-2.0 WITH LLVM-exception
+
+The text of the license is in LICENSES/Apache-2.0.txt and the text of the
+exceptions is in LICENSES/LLVM-exception.txt.

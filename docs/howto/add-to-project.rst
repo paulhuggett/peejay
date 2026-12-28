@@ -3,7 +3,7 @@ Add peejay to your project
 
 peejay is header-only. To use it, your compiler needs the peejay ``include``
 directory and the include directory of `icubaby <https://github.com/paulhuggett/icubaby>`_,
-peejay's one dependency. peejay 2.1 needs icubaby 1.5 or later. Both libraries must be
+peejay's one dependency. peejay 2.6 needs icubaby 1.6 or later. Both libraries must be
 compiled as C++20 or later.
 
 With CMake ``FetchContent``
@@ -24,7 +24,7 @@ configured:
    FetchContent_Declare(
      peejay
      GIT_REPOSITORY https://github.com/paulhuggett/peejay.git
-     GIT_TAG v2.1   # A release tag. A commit hash pins the source exactly.
+     GIT_TAG v2.6   # A release tag. A commit hash pins the source exactly.
    )
    FetchContent_MakeAvailable(peejay)
 
@@ -50,7 +50,7 @@ include it with ``add_subdirectory()``:
 .. code-block:: console
 
    $ git submodule add https://github.com/paulhuggett/peejay.git third_party/peejay
-   $ git -C third_party/peejay checkout v2.1
+   $ git -C third_party/peejay checkout v2.6
 
 .. code-block:: cmake
 
@@ -81,7 +81,7 @@ Your project then finds it with ``find_package()``:
 
 .. code-block:: cmake
 
-   find_package(peejay 2.1 REQUIRED)
+   find_package(peejay 2.6 REQUIRED)
    target_link_libraries(my_app PRIVATE peejay::peejay)
 
 If the install prefix is not one that CMake searches by default, tell CMake where
