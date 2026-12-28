@@ -32,23 +32,24 @@
 cmake_minimum_required(VERSION 3.22)
 project (peejay VERSION 2.5 LANGUAGES CXX)
 cmake_policy(SET CMP0077 NEW)
-cmake_policy(SET CMP0140 NEW)
 
 include(CheckCXXCompilerFlag)
 include(CheckLinkerFlag)
 include(FetchContent)
 include(GNUInstallDirs)
 
+# The tests and examples are on by default only when peejay is the top-level
+# project so that clients don't build them (or download their dependencies).
+option(PEEJAY_UNITTEST "Enable unit tests" ${PROJECT_IS_TOP_LEVEL})
+option(PEEJAY_SYSTEMTEST "Enable the peejay system tests" ${PROJECT_IS_TOP_LEVEL})
+option(PEEJAY_DOC_EXAMPLES "Enable build of the documentation example code" ${PROJECT_IS_TOP_LEVEL})
 option(PEEJAY_WERROR "Compiler warnings are errors")
 option(PEEJAY_COVERAGE "Generate Source-based Coverage")
-option(PEEJAY_UNITTEST "Enable unit tests" Yes)
-option(PEEJAY_SYSTEMTEST "Enable the peejay system tests" Yes)
 option(PEEJAY_FUZZTEST "Enable fuzztest (requires PEEJAY_UNITTEST to be enabled)" No)
 option(PEEJAY_MPROTECT_VARIANT "Enable mprotect variant" No)
 option(PEEJAY_MINIMAL_ERROR_MESSAGES "Error messages are just the error number" No)
 option(PEEJAY_KLEE_DUMMY "Add dummy targets to test compile the KLEE sources" No)
 option(PEEJAY_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer (GCC/Clang only)" No)
-option(PEEJAY_DOC_EXAMPLES "Enable build of the documentation example code" Yes)
 
 if(NOT PEEJAY_UNITTEST)
   set(ICUBABY_UNIT_TESTS No CACHE BOOL "Disable icubaby unit tests")
@@ -83,20 +84,19 @@ add_custom_target (
 # If the compiler accepts the command-line flag given by the
 # 'flag' parameter, 'result' is set to flag otherwise to an
 # empty string.
-function(flag_if_available flag result)
+function(peejay_flag_if_available flag result)
   string(MAKE_C_IDENTIFIER "PEEJAY_HAS_${flag}" flag_var)
   check_cxx_compiler_flag(${flag} ${flag_var})
   if (${flag_var})
-    set(${result} ${flag})
+    set(${result} ${flag} PARENT_SCOPE)
   else()
-    unset(${result})
+    unset(${result} PARENT_SCOPE)
   endif()
-  return(PROPAGATE ${result})
 endfunction()
 
 # setup peejay target
 # ~~~~~~~~~~~~~~~~~~~
-function (setup_peejay_target target)
+function (peejay_setup_target target)
   set(clang_options
     -Weverything
     -Wno-c++14-extensions
@@ -127,7 +127,7 @@ function (setup_peejay_target target)
       -Wno-weak-vtables
     )
     foreach(flag ${extra_flags})
-      flag_if_available(${flag} new_flag)
+      peejay_flag_if_available(${flag} new_flag)
       list(APPEND clang_options ${new_flag})
     endforeach()
   endif ()
@@ -177,13 +177,13 @@ function (setup_peejay_target target)
   if (map_supported)
     target_link_options (${target} PRIVATE "LINKER:-Map=$<TARGET_FILE_DIR:${target}>/map.txt")
   endif ()
-endfunction (setup_peejay_target)
+endfunction (peejay_setup_target)
 
 # disable exceptions
 # ~~~~~~~~~~~~~~~~~~
 # Compiles a target with exceptions disabled. Used to check that the library
 # supports programs that are built in that way.
-function (disable_exceptions target)
+function (peejay_disable_exceptions target)
   target_compile_options(${target}
     PRIVATE
     # -EHs-c- turns off the -EHsc that CMake passes by default. Warning 4577 is
@@ -193,7 +193,7 @@ function (disable_exceptions target)
   )
   # Tells the Microsoft standard library that exceptions are disabled.
   target_compile_definitions(${target} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:_HAS_EXCEPTIONS=0>)
-endfunction (disable_exceptions)
+endfunction (peejay_disable_exceptions)
 
 
 set(include_dir "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -238,7 +238,7 @@ set(peejay_public
 )
 
 # peejay is header-only so it is an INTERFACE library: nothing is compiled for it. The headers are listed as
-# sources so that IDEs show them. The compiler warnings in setup_peejay_target() are applied to the headers by
+# sources so that IDEs show them. The compiler warnings in peejay_setup_target() are applied to the headers by
 # each of the targets that include them.
 add_library(peejay INTERFACE
   ${peejay_public}
@@ -304,7 +304,7 @@ if(PEEJAY_UNITTEST)
     foreach(target ${google_test_targets})
       target_compile_features(${target} PUBLIC cxx_std_20)
       foreach(flag "-Wno-implicit-int-float-conversion")
-        flag_if_available(${flag} new_flag)
+        peejay_flag_if_available(${flag} new_flag)
         list(APPEND gclang_options ${new_flag})
       endforeach()
       target_compile_definitions(${target} PUBLIC GTEST_REMOVE_LEGACY_TEST_CASEAPI_=1)
@@ -364,7 +364,7 @@ install(
 # dump
 #
 add_executable(pj2-dump main.cpp)
-setup_peejay_target(pj2-dump)
+peejay_setup_target(pj2-dump)
 target_link_libraries(pj2-dump PRIVATE peejay)
 add_test(NAME pj2-dump COMMAND sh -c "echo [1] | $<TARGET_FILE:pj2-dump>")
 add_test(NAME "pj2-dump (missing file)" COMMAND sh -c "! $<TARGET_FILE:pj2-dump> DOES_NOT_EXIST")

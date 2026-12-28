@@ -36,7 +36,9 @@ The ``peejay::peejay`` target carries the include paths for both libraries.
 
 Setting ``PEEJAY_UNITTEST``, ``PEEJAY_SYSTEMTEST``, and ``PEEJAY_DOC_EXAMPLES`` to
 ``No`` before ``FetchContent_MakeAvailable()`` stops peejay from downloading the required
-dependencies and building its tests and examples as part of your project.
+dependencies and building its tests and examples as part of your project. Releases up to
+v2.5 need these settings. In later releases ``No`` is already the default when peejay is
+part of another project.
 :ref:`howto/add-to-project:cmake options` lists the other settings.
 
 With a Git submodule
@@ -104,19 +106,19 @@ peejay's own build, as in ``cmake -S . -B build -D PEEJAY_UNITTEST=No``, or with
      - Default
      - Effect
    * - ``PEEJAY_UNITTEST``
-     - ``Yes``
+     - ``Yes`` [#top-level]_
      - Builds the unit tests, and downloads Google Test to do so. Also enables
        ``ctest``, which runs the unit tests and the documentation's example programs.
        Set it to ``No`` when you only want the library: then neither peejay's nor
        icubaby's unit tests are built.
    * - ``PEEJAY_SYSTEMTEST``
-     - ``Yes``
+     - ``Yes`` [#top-level]_
      - Downloads `JSONTestSuite <https://github.com/nst/JSONTestSuite>`_ and adds the
        ``pj2-check`` target, which runs peejay over its parsing tests. The target needs
        Python 3, and the build directory must be inside peejay's source tree. Set it to
        ``No`` when you only want the library.
    * - ``PEEJAY_DOC_EXAMPLES``
-     - ``Yes``
+     - ``Yes`` [#top-level]_
      - Builds the example programs that the documentation includes, and compiles them a
        second time with exceptions disabled to check that peejay supports this. When
        ``PEEJAY_UNITTEST`` is also on, ``ctest`` runs each of them, to check that the
@@ -154,6 +156,10 @@ peejay's own build, as in ``cmake -S . -B build -D PEEJAY_UNITTEST=No``, or with
      - Compiles the `KLEE <https://klee-se.org>`_ test sources against a stand-in for
        KLEE's header, to check that they build. When KLEE itself is found, the real KLEE
        targets are built instead, and this option has no effect.
+
+.. [#top-level] The default is ``Yes`` when you build peejay itself, and ``No`` when peejay is part of
+   another project through ``FetchContent`` or ``add_subdirectory()``. Releases up to v2.5 always default
+   to ``Yes``.
 
 Only ``PEEJAY_MPROTECT_VARIANT`` and ``PEEJAY_MINIMAL_ERROR_MESSAGES`` change how your own code is compiled. The others
 affect only peejay's own targets.

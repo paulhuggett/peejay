@@ -29,19 +29,17 @@
 #
 # SPDX-License-Identifier: MIT
 #===----------------------------------------------------------------------===//
-function (klee_is_available result)
+function(peejay_klee_is_available result)
   find_program (KLEE_PATH klee)
-  if ((CMAKE_CXX_COMPILER_ID MATCHES "Clang$") AND (NOT "${KLEE_PATH}" STREQUAL
-                                                    "KLEE_PATH-NOTFOUND")
-  )
-    set (${result} Yes PARENT_SCOPE)
+  if ((CMAKE_CXX_COMPILER_ID MATCHES "Clang$") AND (NOT "${KLEE_PATH}" STREQUAL "KLEE_PATH-NOTFOUND"))
+    set(${result} Yes PARENT_SCOPE)
   else ()
-    set (${result} No PARENT_SCOPE)
-  endif ()
-endfunction (klee_is_available)
+    set(${result} No PARENT_SCOPE)
+  endif()
+endfunction(peejay_klee_is_available)
 
-function(setup_klee_target target)
-  setup_peejay_target(${target})
+function(peejay_setup_klee_target target)
+  peejay_setup_target(${target})
   target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
   target_compile_options(
     ${target}
@@ -56,7 +54,7 @@ function(setup_klee_target target)
       -Wno-ctad-maybe-unsupported
       -Wno-documentation
   )
-endfunction(setup_klee_target)
+endfunction(peejay_setup_klee_target)
 
 # The KLEE targets are a bit complicated. There are three of them:
 #
@@ -68,8 +66,8 @@ endfunction(setup_klee_target)
 #    and shake out any latent bugs.
 # 3. The run target coordinates the running of the above processes.
 
-function (add_klee_target)
-  cmake_parse_arguments (
+function(peejay_add_klee_target)
+  cmake_parse_arguments(
     klee_prefix
     "" # options
     "TARGET" # one-value keywords
@@ -95,7 +93,7 @@ function (add_klee_target)
   # Bitcode Target
 
   add_library (${bitcode_target} OBJECT ${sources})
-  setup_klee_target (${bitcode_target})
+  peejay_setup_klee_target (${bitcode_target})
   target_compile_definitions (${bitcode_target} PRIVATE NDEBUG NO_INLINE_ASM)
   target_compile_options (${bitcode_target} PRIVATE -emit-llvm)
   target_link_libraries (${bitcode_target} PRIVATE peejay)
@@ -103,7 +101,7 @@ function (add_klee_target)
   # Executable Target
 
   add_executable(${exe_target} ${sources})
-  setup_klee_target(${exe_target})
+  peejay_setup_klee_target(${exe_target})
   target_compile_definitions(${exe_target} PRIVATE KLEE_RUN=1)
   target_link_libraries(
     ${exe_target}
@@ -160,9 +158,9 @@ function (add_klee_target)
 
   add_dependencies (klee-all ${run_target})
   add_dependencies (klee-build-all ${bitcode_target} ${exe_target})
-endfunction (add_klee_target)
+endfunction(peejay_add_klee_target)
 
-# Calls to add_klee_target of the form:
+# Calls to peejay_add_klee_target of the form:
 set(PEEJAY_KLEE_TESTS
   av_assign_count
   av_assign_range
@@ -182,14 +180,14 @@ set(PEEJAY_KLEE_TESTS
   keyword
   quote
 )
-klee_is_available (klee_available)
+peejay_klee_is_available (klee_available)
 message (STATUS "KLEE available? ${klee_available}")
 if (klee_available)
   add_custom_target(klee-all)
   add_custom_target(klee-build-all)
 
   foreach (T ${PEEJAY_KLEE_TESTS})
-    add_klee_target (TARGET klee-${T} SOURCES ${T}.cpp)
+    peejay_add_klee_target (TARGET klee-${T} SOURCES ${T}.cpp)
   endforeach ()
 
 elseif (PEEJAY_KLEE_DUMMY)
